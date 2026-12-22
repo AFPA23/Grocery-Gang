@@ -2,1995 +2,229 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2e7d32">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Grocery Gang">
     <title>Grocery Gang</title>
+    <link rel="stylesheet" href="grocery-learning.css">
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
-
-    <style>
-        :root {
-            --primary: #2e7d32;
-            --primary-light: #e8f5e9;
-            --text: #333;
-            --gray: #757575;
-            --light-gray: #f5f5f5;
-            --border: #e0e0e0;
-        }
-
-        /* --- DARK MODE STYLES ADDED HERE --- */
-        html.dark-theme {
-            filter: invert(1) hue-rotate(180deg);
-            background-color: #121212;
-        }
-        
-        /* Re-invert canvas so the pixel art doesn't look like x-rays */
-        html.dark-theme canvas {
-            filter: invert(1) hue-rotate(180deg);
-        }
-
-        .dark-mode-toggle {
-            background: none;
-            border: none;
-            font-size: 22px;
-            cursor: pointer;
-            padding: 0 10px;
-            transition: transform 0.2s;
-            margin-right: auto;
-            margin-left: 15px;
-        }
-
-        .dark-mode-toggle:hover {
-            transform: scale(1.1);
-        }
-        /* --- END DARK MODE STYLES --- */
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            background-color: var(--light-gray);
-            color: var(--text);
-            max-width: 700px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-
-        header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 20px;
-        }
-
-        h1 {
-            color: var(--primary);
-            margin: 0;
-            font-size: 24px;
-        }
-
-        .view-toggle {
-            display: flex;
-            background: white;
-            border-radius: 8px;
-            overflow: hidden;
-            border: 1px solid var(--border);
-        }
-
-        .view-btn {
-            padding: 8px 16px;
-            font-size: 14px;
-            border: none;
-            cursor: pointer;
-            background: white;
-            color: var(--text);
-            transition: all 0.2s;
-        }
-
-        .view-btn.active {
-            background: var(--primary);
-            color: white;
-        }
-
-        .view-btn:not(.active):hover {
-            background: var(--primary-light);
-        }
-
-        .view-select {
-            display: none;
-            padding: 8px 12px;
-            font-size: 14px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            background: white;
-            color: var(--text);
-        }
-
-        .input-card {
-            background: white;
-            padding: 15px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            margin-bottom: 20px;
-        }
-
-        .form-group {
-            display: flex;
-            gap: 10px;
-        }
-
-        .form-group input {
-            flex: 1;
-            padding: 12px;
-            font-size: 16px;
-            border: 1px solid var(--border);
-            border-radius: 6px;
-            box-sizing: border-box;
-        }
-
-        .form-group input:focus {
-            outline: 2px solid var(--primary);
-        }
-
-        .form-group button {
-            padding: 12px 20px;
-            font-size: 16px;
-            background-color: var(--primary);
-            color: white;
-            font-weight: bold;
-            border: none;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: background 0.2s;
-            white-space: nowrap;
-        }
-
-        .form-group button:hover {
-            background-color: #1b5e20;
-        }
-
-        .detected-section {
-            font-size: 13px;
-            color: var(--gray);
-            margin-top: 6px;
-            min-height: 20px;
-        }
-
-        .detected-section span {
-            background: var(--primary-light);
-            padding: 2px 8px;
-            border-radius: 4px;
-            color: var(--primary);
-        }
-
-        .category-section {
-            background: white;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 15px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-
-        .category-title {
-            font-size: 14px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            color: var(--primary);
-            margin-top: 0;
-            margin-bottom: 10px;
-            border-bottom: 2px solid var(--primary-light);
-            padding-bottom: 5px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .category-title .count {
-            font-size: 12px;
-            background: var(--primary-light);
-            color: var(--primary);
-            padding: 2px 8px;
-            border-radius: 10px;
-            font-weight: normal;
-            text-transform: none;
-            letter-spacing: normal;
-        }
-
-        .list-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px 0;
-            border-bottom: 1px solid var(--light-gray);
-        }
-
-        .list-item:last-child {
-            border-bottom: none;
-        }
-
-        .item-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            cursor: pointer;
-            flex-grow: 1;
-        }
-
-        .item-text {
-            font-size: 16px;
-        }
-
-        .completed .item-text {
-            text-decoration: line-through;
-            color: var(--gray);
-        }
-
-        .checkbox {
-            width: 20px;
-            height: 20px;
-            cursor: pointer;
-            accent-color: var(--primary);
-        }
-
-        .delete-btn {
-            background: none;
-            color: #d32f2f;
-            border: none;
-            padding: 5px 10px;
-            font-size: 14px;
-            cursor: pointer;
-        }
-
-        .delete-btn:hover {
-            background-color: #ffebee;
-            border-radius: 4px;
-        }
-
-        .empty-state {
-            text-align: center;
-            color: var(--gray);
-            padding: 40px 20px;
-        }
-
-        /* Section Card View */
-        .section-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-            gap: 16px;
-        }
-
-        .section-card {
-            background: white;
-            border-radius: 12px;
-            padding: 5px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            border-top: 4px solid var(--primary);
-        }
-
-        .section-card-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 8px;
-            padding-bottom: 6px;
-            border-bottom: 2px solid var(--primary-light);
-            cursor: pointer;
-            user-select: none;
-        }
-
-        .section-card-title {
-            font-size: 16px;
-            font-weight: 700;
-            color: var(--primary);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin: 0;
-            flex-grow: 1;
-        }
-
-        .section-card-count {
-            font-size: 13px;
-            color: var(--gray);
-            background: var(--light-gray);
-            padding: 2px 10px;
-            border-radius: 10px;
-        }
-
-        .collapse-btn {
-            background: none;
-            border: none;
-            color: var(--gray);
-            font-size: 14px;
-            cursor: pointer;
-            padding: 4px;
-            margin-left: 8px;
-            transition: transform 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .section-card.collapsed > *:not(.section-card-header) {
-            display: none;
-        }
-
-        .section-card.collapsed .collapse-btn {
-            transform: rotate(-90deg);
-        }
-
-        .section-card-empty {
-            color: var(--gray);
-            font-size: 14px;
-            text-align: center;
-            padding: 20px;
-        }
-
-        .drag-handle {
-            cursor: grab;
-            color: var(--gray);
-            font-size: 18px;
-            padding: 0 8px 0 0;
-            touch-action: none;
-            user-select: none;
-            line-height: 1;
-        }
-        .drag-handle:active { cursor: grabbing; }
-        .section-card.sortable-ghost { opacity: 0.4; }
-        .section-card.sortable-drag { box-shadow: 0 6px 16px rgba(0,0,0,0.2); }
-
-        /* History View */
-        .history-date-group {
-            margin-bottom: 20px;
-        }
-
-        .history-date-title {
-            font-size: 15px;
-            font-weight: 700;
-            color: var(--text);
-            margin-bottom: 10px;
-            padding-bottom: 6px;
-            border-bottom: 2px solid var(--border);
-        }
-
-        .history-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 12px;
-            background: white;
-            border-radius: 6px;
-            margin-bottom: 4px;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.04);
-        }
-
-        .history-item-name {
-            font-size: 15px;
-        }
-
-        .history-item-section {
-            font-size: 12px;
-            color: var(--gray);
-            background: var(--primary-light);
-            padding: 2px 8px;
-            border-radius: 4px;
-        }
-
-        .history-stats {
-            display: flex;
-            gap: 16px;
-            margin-bottom: 20px;
-            flex-wrap: wrap;
-        }
-
-        .history-stat-card {
-            background: white;
-            padding: 15px 20px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            flex: 1;
-            min-width: 100px;
-            text-align: center;
-        }
-
-        .history-stat-value {
-            font-size: 28px;
-            font-weight: 700;
-            color: var(--primary);
-        }
-
-        .history-stat-label {
-            font-size: 12px;
-            color: var(--gray);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-top: 2px;
-        }
-
-        .history-clear-btn {
-            background: none;
-            border: 1px solid #d32f2f;
-            color: #d32f2f;
-            padding: 6px 14px;
-            border-radius: 6px;
-            font-size: 13px;
-            cursor: pointer;
-            margin-bottom: 16px;
-        }
-
-        .history-clear-btn:hover {
-            background: #ffebee;
-        }
-
-        /* Map View */
-        .store-map {
-            display: grid;
-            grid-template-columns: repeat(8, 1fr);
-            grid-template-rows: repeat(4, 1fr);
-            gap: 4px;
-            aspect-ratio: 2 / 1;
-            background: white;
-            padding: 8px;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            margin: 0 auto 16px;
-        }
-
-        .map-cell {
-            border-radius: 6px;
-            padding: 4px;
-            min-height: 0;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: flex-start;
-            font-size: 10px;
-            font-weight: 600;
-            color: #333;
-            overflow: hidden;
-            position: relative;
-        }
-
-        .map-cell-empty {
-            background: #f0f0f0;
-            border: 1px dashed #ddd;
-        }
-
-        .map-cell-zone {
-            border: 2px solid rgba(0,0,0,0.15);
-            cursor: pointer;
-        }
-
-        .map-cell-zone:hover {
-            filter: brightness(1.05);
-        }
-
-        .map-cell-label {
-            font-size: 9px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-            text-align: center;
-            line-height: 1.2;
-            margin-top: 2px;
-        }
-
-        .map-item-dot {
-            font-size: 7px;
-            background: rgba(255,255,255,0.85);
-            padding: 1px 4px;
-            border-radius: 3px;
-            margin-top: 1px;
-            max-width: 100%;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-
-        .map-unplaced {
-            background: white;
-            border-radius: 8px;
-            padding: 15px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-        }
-
-        .map-unplaced-title {
-            font-size: 13px;
-            font-weight: 600;
-            color: var(--gray);
-            margin-bottom: 8px;
-        }
-
-        .map-unplaced-items {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
-        }
-
-        .map-unplaced-tag {
-            font-size: 12px;
-            background: var(--light-gray);
-            padding: 6px 12px;
-            border-radius: 4px;
-            color: var(--text);
-            cursor: pointer;
-            transition: all 0.2s;
-            border: 1px solid transparent;
-            user-select: none;
-            display: inline-block;
-            font-family: inherit;
-            font-weight: inherit;
-        }
-
-        .map-unplaced-tag:hover {
-            background: var(--primary-light);
-            border-color: var(--primary);
-            color: var(--primary);
-        }
-
-        .map-unplaced-tag:active {
-            transform: scale(0.98);
-        }
-
-        .map-scroll {
-            width: 100%;
-            overflow-x: auto;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        .store-map {
-            display: grid;
-            grid-template-columns: repeat(8, 1fr);
-            grid-template-rows: repeat(4, 1fr);
-            gap: 4px;
-            min-width: 380px;
-            aspect-ratio: 2 / 1;
-            background: white;
-            padding: 8px;
-            border-radius: 12px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-            box-sizing: border-box;
-        }
-
-        @media (max-width: 500px) {
-            .map-cell-label {
-                font-size: 7px;
-            }
-            .map-item-dot {
-                font-size: 6px;
-                padding: 1px 2px;
-            }
-        }
-
-        @media (max-width: 480px) {
-            .view-toggle {
-                display: none;
-            }
-            .view-select {
-                display: block;
-            }
-        }
-
-        .toast {
-            position: fixed;
-            bottom: 30px;
-            left: 50%;
-            transform: translateX(-50%) translateY(80px);
-            background: var(--primary);
-            color: white;
-            padding: 12px 24px;
-            border-radius: 8px;
-            font-size: 15px;
-            font-weight: 600;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
-            opacity: 0;
-            transition: opacity 0.3s, transform 0.3s;
-            pointer-events: none;
-            z-index: 100;
-        }
-
-        .toast.show {
-            opacity: 1;
-            transform: translateX(-50%) translateY(0);
-        }
-
-        .map-overlay {
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.4);
-            z-index: 200;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            opacity: 0;
-            pointer-events: none;
-            transition: opacity 0.25s;
-        }
-
-        .map-overlay.open {
-            opacity: 1;
-            pointer-events: auto;
-        }
-
-        .map-overlay-card {
-            background: white;
-            border-radius: 16px;
-            padding: 24px;
-            max-width: 340px;
-            width: 90%;
-            max-height: 70vh;
-            overflow-y: auto;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
-            transform: scale(0.9);
-            transition: transform 0.25s;
-        }
-
-        .map-overlay.open .map-overlay-card {
-            transform: scale(1);
-        }
-
-        .map-overlay-title {
-            font-size: 16px;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 16px;
-            padding-bottom: 10px;
-            border-bottom: 2px solid var(--primary-light);
-        }
-
-        .map-overlay-item {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 10px 0;
-            border-bottom: 1px solid var(--light-gray);
-        }
-
-        .map-overlay-item:last-child {
-            border-bottom: none;
-        }
-
-        .map-overlay-item label {
-            flex: 1;
-            font-size: 15px;
-            cursor: pointer;
-        }
-
-        .map-overlay-empty {
-            text-align: center;
-            color: var(--gray);
-            padding: 20px;
-            font-size: 14px;
-        }
-
-        .hidden {
-            display: none;
-        }
-
-        @media (max-width: 600px) {
-            .section-grid {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .complete-trip-btn {
-            width: 100%;
-            padding: 12px;
-            margin-bottom: 20px;
-            background: var(--primary);
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-size: 16px;
-            font-weight: 600;
-            cursor: pointer;
-            transition: background 0.2s;
-        }
-
-        .complete-trip-btn:hover {
-            background: #1b5e20;
-        }
-
-        .complete-trip-btn.hidden {
-            display: none;
-        }
-
-        .trip-card {
-            background: white;
-            border-radius: 8px;
-            padding: 15px;
-            margin-bottom: 12px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-
-        .trip-card:hover {
-            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
-        }
-
-        .trip-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .trip-date {
-            font-size: 16px;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .trip-count {
-            font-size: 13px;
-            background: var(--primary-light);
-            color: var(--primary);
-            padding: 4px 10px;
-            border-radius: 10px;
-        }
-
-        .trip-toggle-icon {
-            font-size: 16px;
-            color: var(--gray);
-            transition: transform 0.2s;
-        }
-
-        .trip-card.expanded .trip-toggle-icon {
-            transform: rotate(180deg);
-        }
-
-        .trip-items {
-            display: none;
-            margin-top: 12px;
-            padding-top: 12px;
-            border-top: 1px solid var(--border);
-        }
-
-        .trip-card.expanded .trip-items {
-            display: block;
-        }
-
-        .trip-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 8px 0;
-            font-size: 14px;
-        }
-
-        .trip-item-name {
-            flex: 1;
-        }
-
-        .trip-item-section {
-            font-size: 12px;
-            color: var(--gray);
-            background: var(--primary-light);
-            padding: 2px 8px;
-            border-radius: 4px;
-            margin-left: 8px;
-        }
-
-        .history-scroll {
-            max-height: 70vh;
-            overflow-y: auto;
-            padding-right: 10px;
-        }
-
-        .section-card-item {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 8px 0;
-            border-bottom: 1px solid var(--light-gray);
-            position: relative;
-        }
-
-        .section-card-item:last-child {
-            border-bottom: none;
-        }
-
-        .section-card-item-content {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            flex: 1;
-        }
-
-        .section-card-item label {
-            flex: 1;
-            font-size: 15px;
-            cursor: pointer;
-        }
-
-        .section-card-item .completed-label {
-            text-decoration: line-through;
-            color: var(--gray);
-        }
-
-        .move-item-btn {
-            background: none;
-            border: 1px solid var(--border);
-            color: var(--gray);
-            padding: 4px 8px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 13px;
-            white-space: nowrap;
-            transition: all 0.2s;
-        }
-
-        .move-item-btn:hover {
-            background: var(--primary-light);
-            border-color: var(--primary);
-            color: var(--primary);
-        }
-
-        .unplaced-section {
-            background: white;
-            border-radius: 8px;
-            padding: 15px;
-            margin-top: 20px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
-            border-left: 4px solid #ff9800;
-        }
-
-        .unplaced-title {
-            font-size: 14px;
-            font-weight: 600;
-            color: #ff9800;
-            margin: 0 0 12px 0;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        .unplaced-items-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .unplaced-item {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            padding: 10px;
-            background: var(--light-gray);
-            border-radius: 6px;
-            border-left: 3px solid #ff9800;
-        }
-
-        .unplaced-item-name {
-            flex: 1;
-            font-size: 15px;
-        }
-
-        .unplaced-item-checkbox {
-            width: 20px;
-            height: 20px;
-            cursor: pointer;
-            accent-color: var(--primary);
-            margin-left: 8px;
-        }
-
-        .zone-picker {
-            position: fixed;
-            background: white;
-            border-radius: 8px;
-            box-shadow: 0 4px 16px rgba(0,0,0,0.2);
-            padding: 8px;
-            z-index: 300;
-            max-height: 240px;
-            overflow-y: auto;
-            min-width: 180px;
-        }
-
-        .zone-option {
-            padding: 8px 12px;
-            cursor: pointer;
-            border-radius: 4px;
-            font-size: 13px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            transition: background 0.2s;
-        }
-
-        .zone-option:hover {
-            background: var(--primary-light);
-        }
-
-        .zone-color-dot {
-            width: 10px;
-            height: 10px;
-            border-radius: 2px;
-            flex-shrink: 0;
-        }
-
-        .delete-item-btn {
-            background: none;
-            border: none;
-            color: #d32f2f;
-            padding: 2px 6px;
-            font-size: 18px;
-            cursor: pointer;
-            line-height: 1;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 24px;
-            height: 24px;
-        }
-
-        .delete-item-btn:hover {
-            color: #b71c1c;
-            background: #ffebee;
-            border-radius: 4px;
-        }
-
-        .delete-item-btn:active {
-            transform: scale(0.95);
-        }
-    </style>
 </head>
 <body>
-
-    <header>
+    <header class="app-header">
         <h1>Grocery Gang</h1>
-        <button id="dark-mode-toggle" class="dark-mode-toggle" title="Toggle Dark Mode">🌓</button>
-        <div class="view-toggle">
-            <button class="view-btn active" data-view="list">List</button>
-            <button class="view-btn" data-view="map">Map</button>
-            <button class="view-btn" data-view="history">History</button>
-        </div>
-        <select id="view-select" class="view-select">
+        <button id="dark-mode-toggle" class="icon-button" type="button" aria-label="Toggle dark mode">🌓</button>
+        <nav class="view-toggle">
+            <button type="button" class="view-btn active" data-view="list">List</button>
+            <button type="button" class="view-btn" data-view="map">Map</button>
+            <button type="button" class="view-btn" data-view="history">History</button>
+        </nav>
+        <select id="view-select" class="view-select" aria-label="Select view">
             <option value="list">List</option>
             <option value="map">Map</option>
             <option value="history">History</option>
         </select>
     </header>
 
-    <div class="input-card">
-        <form id="item-form" class="form-group">
-            <input type="text" id="item-name" placeholder="Add an item (e.g., Tortellini, pesto, more tortellini)" required autocomplete="off">
-            <button type="submit">Add</button>
-        </form>
-  
-        <div id="detected-section" class="detected-section"></div>
+    <div id="connection-bar" class="connection-bar hidden">
+        <span id="connection-status" class="connection-status" role="status"></span>
+        <button id="retry-sync-btn" type="button" class="small-button hidden">Retry Sync</button>
     </div>
 
-    <button id="complete-trip-btn" class="complete-trip-btn hidden">✓ Complete Trip</button>
+    <section id="auth-panel" class="panel hidden">
+        <h2>Grocery Gang Sign In</h2>
+        <form id="auth-form">
+            <input type="email" class="text-input" id="auth-email" placeholder="Email" autocomplete="email" required>
+            <input type="password" class="text-input" id="auth-password" placeholder="Password" autocomplete="current-password" required>
+            <button class="btn primary full" type="submit">Sign In</button>
+        </form>
+        <div id="auth-message" class="muted"></div>
+    </section>
 
-    <div id="list-view"></div>
-    <div id="map-view" class="hidden"></div>
-    <div id="history-view" class="hidden"></div>
-    <div id="toast" class="toast"></div>
-    <div id="map-overlay" class="map-overlay"><div class="map-overlay-card" id="map-overlay-card"></div></div>
+    <main id="app-content">
+        <section class="panel" id="input-panel">
+            <form id="item-form" class="row">
+                <input type="text" id="item-name" class="text-input" placeholder="Add an item (e.g., Tortellini, pesto, more tortellini)" autocomplete="off" required>
+                <button class="btn primary" type="submit">Add</button>
+            </form>
+            <div id="detected-section" class="detected-section"></div>
+        </section>
+
+        <section class="panel" id="shopping-panel">
+            <div class="row">
+                <select id="store-select" class="text-input" aria-label="Select grocery store"></select>
+                <button type="button" class="btn secondary" id="add-store" aria-label="Add store">＋</button>
+            </div>
+            <button id="shopping-toggle" class="btn primary full" type="button">🛒 Start Shopping</button>
+            <div id="shopping-status" class="shopping-status" role="status"></div>
+            <div id="session-options" class="hidden">
+                <button type="button" class="btn secondary full" id="discard-session">Discard learning session</button>
+            </div>
+            <div class="segment" id="list-modes">
+                <button type="button" data-list-mode="categories">Categories</button>
+                <button type="button" data-list-mode="route">Smart Route</button>
+            </div>
+        </section>
+
+        <button id="complete-trip-btn" class="btn primary full hidden" type="button">✓ Complete Trip</button>
+
+        <section id="list-view"></section>
+
+        <section id="map-view" class="hidden">
+            <div class="panel">
+                <div class="segment map-mode-bar" id="map-modes">
+                    <button type="button" data-map-mode="grid">Grid</button>
+                    <button type="button" data-map-mode="list">My List</button>
+                    <button type="button" data-map-mode="all">All</button>
+                    <button type="button" data-map-mode="heat">Heatmap</button>
+                    <button type="button" data-map-mode="routes">Routes</button>
+                </div>
+
+                <!-- Classic v1 8x4 Store Grid -->
+                <div id="grid-map-wrap"></div>
+
+                <!-- v2 Self-Learning GPS Map -->
+                <div id="gps-map-wrap" class="hidden">
+                    <div class="row gps-search-row">
+                        <input id="map-search" type="search" class="text-input" placeholder="🔍 Find a learned item…" autocomplete="off">
+                    </div>
+                    <div id="search-results" class="chips"></div>
+
+                    <div class="map-container">
+                        <canvas id="store-map" width="1000" height="1000" aria-label="Learned grocery store map"></canvas>
+                        <div class="map-controls">
+                            <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                            <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                            <button type="button" id="reset-map" aria-label="Reset map">⌂</button>
+                        </div>
+                    </div>
+
+                    <div class="map-legend">
+                        <span>🔵 You</span>
+                        <span>🟢 Learned</span>
+                        <span>🟠 Selected</span>
+                        <span>⚪ New observation</span>
+                    </div>
+
+                    <div id="map-description" class="muted"></div>
+                    <div id="selected-product"></div>
+                    <div id="learning-stats" class="stats-grid"></div>
+
+                    <details id="calibration-panel">
+                        <summary>⚙️ Store Calibration</summary>
+                        <p class="muted">
+                            Stand near each point, tap its button, and wait a few seconds while GPS samples are collected.
+                            You can finish calibration across multiple trips.
+                        </p>
+                        <div class="progress-track"><div id="calibration-progress"></div></div>
+                        <div id="calibration-count" class="muted"></div>
+                        <div class="orientation">BACK OF STORE</div>
+                        <div class="calibration-building">
+                            <div class="corner-row">
+                                <button type="button" class="cal-point" data-point="backLeft">Back Left</button>
+                                <button type="button" class="cal-point" data-point="backRight">Back Right</button>
+                            </div>
+                            <div class="calibration-center">
+                                <strong id="store-dimensions">Awaiting calibration</strong>
+                            </div>
+                            <div class="corner-row">
+                                <button type="button" class="cal-point" data-point="frontLeft">Front Left</button>
+                                <button type="button" class="cal-point" data-point="frontRight">Front Right</button>
+                            </div>
+                        </div>
+                        <div class="orientation">FRONT OF STORE</div>
+                        <div class="corner-row">
+                            <button type="button" class="cal-point" data-point="entrance">Entrance</button>
+                            <button type="button" class="cal-point" data-point="checkout">Checkout</button>
+                        </div>
+                        <div id="calibration-status" class="muted"></div>
+                        <div id="calibration-live" class="detail-box hidden">
+                            <strong id="calibration-live-title"></strong>
+                            <div class="progress-track"><div id="calibration-live-progress"></div></div>
+                            <div id="calibration-live-status" class="muted"></div>
+                            <button id="cancel-calibration" type="button" class="btn secondary full">Cancel</button>
+                        </div>
+                        <div id="calibration-detail"></div>
+                        <button type="button" class="btn secondary full" id="reset-calibration">Reset Store Calibration</button>
+                    </details>
+
+                    <details>
+                        <summary>🏪 Store Settings</summary>
+                        <label for="route-direction">Preferred shopping direction</label>
+                        <select id="route-direction" class="text-input">
+                            <option value="auto">Learn automatically</option>
+                            <option value="counterclockwise">Counterclockwise</option>
+                            <option value="clockwise">Clockwise</option>
+                        </select>
+                        <button type="button" id="rename-store" class="btn secondary full">Rename Store</button>
+                    </details>
+                </div>
+            </div>
+
+            <div id="map-suggestions"></div>
+
+            <div class="mascots">
+                <canvas id="tortellini" width="90" height="90"></canvas>
+                <canvas id="ice-cream" width="90" height="90"></canvas>
+            </div>
+        </section>
+
+        <section id="history-view" class="hidden">
+            <div id="history-stats" class="stats-grid"></div>
+            <div id="history-content"></div>
+
+            <section class="panel">
+                <details>
+                    <summary>🧠 Learning Data &amp; Backups</summary>
+                    <div id="learning-data-summary" class="muted"></div>
+                    <button id="export-full-backup" type="button" class="btn primary full">💾 Export Full Backup (List + History + Learning)</button>
+                    <button id="export-learning" type="button" class="btn secondary full">Export Learning Data Only</button>
+                    <button id="upload-learning" type="button" class="btn secondary full hidden">Upload Local Learning Trips</button>
+                    <div id="learning-history"></div>
+                </details>
+            </section>
+
+            <button id="sign-out" type="button" class="btn secondary full hidden">Sign Out</button>
+        </section>
+    </main>
+
+    <dialog id="category-dialog">
+        <div class="dialog-header">
+            <strong>Move to category</strong>
+            <button type="button" class="icon-button" id="close-category-dialog" aria-label="Close">✕</button>
+        </div>
+        <div id="category-options"></div>
+    </dialog>
+
+    <div id="map-overlay" class="map-overlay">
+        <div class="map-overlay-card" id="map-overlay-card"></div>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
 
     <script>
-        firebase.initializeApp({
-            apiKey: "AIzaSyDk92r74eYsNT0EQAepTSZGUpxaJEDj-jk",
-            authDomain: "grocery-gang-c46f8.firebaseapp.com",
-            projectId: "grocery-gang-c46f8",
-            storageBucket: "grocery-gang-c46f8.firebasestorage.app",
-            messagingSenderId: "277765250748",
-            appId: "1:277765250748:web:05b56cc40c2885daacfab9",
-            measurementId: "G-3FW3XYS1P5"
-        });
-        const db = firebase.firestore();
-        const SYNC_DOC = db.collection('grocery-data-v2').doc('shared-list');
-
-        let items = JSON.parse(localStorage.getItem('groceryItems')) || [];
-        let trips = JSON.parse(localStorage.getItem('trips')) || [];
-        let categoryOverrides = JSON.parse(localStorage.getItem('categoryOverrides')) || {};
-        let categoryOrder = JSON.parse(localStorage.getItem('categoryOrder')) || [];
-        let collapsedCategories = new Set(JSON.parse(localStorage.getItem('collapsedCategories')) || []);
-        let currentView = 'list';
-        let pendingWrites = 0;
-        let sortableInstance = null;
-
-        /* --- ADDED DARK MODE LOGIC --- */
-        const darkModeBtn = document.getElementById('dark-mode-toggle');
-        const htmlElement = document.documentElement;
-        
-        // Load preference on startup
-        if (localStorage.getItem('darkMode') === 'true') {
-            htmlElement.classList.add('dark-theme');
-        }
-
-        // Toggle preference on click
-        darkModeBtn.addEventListener('click', () => {
-            htmlElement.classList.toggle('dark-theme');
-            localStorage.setItem('darkMode', htmlElement.classList.contains('dark-theme'));
-        });
-        /* --- END DARK MODE LOGIC --- */
-
-        function currentState() {
-            return { items, trips, categoryOverrides, categoryOrder };
-        }
-
-        function applyLocally(state) {
-            items = state.items;
-            trips = state.trips;
-            categoryOverrides = state.categoryOverrides;
-            categoryOrder = state.categoryOrder;
-            localStorage.setItem('groceryItems', JSON.stringify(items));
-            localStorage.setItem('trips', JSON.stringify(trips));
-            localStorage.setItem('categoryOverrides', JSON.stringify(categoryOverrides));
-            localStorage.setItem('categoryOrder', JSON.stringify(categoryOrder));
-            renderList();
-            renderMap();
-            renderHistory();
-            updateCompleteTripButton();
-        }
-
-        function syncMutation(mutate) {
-            applyLocally(mutate(currentState()));
-            pendingWrites++;
-            db.runTransaction(async (tx) => {
-                const snap = await tx.get(SYNC_DOC);
-                const server = snap.data() || {};
-                const serverState = {
-                    items: server.items || [],
-                    trips: server.trips || [],
-                    categoryOverrides: server.categoryOverrides || {},
-                    categoryOrder: server.categoryOrder || []
-                };
-                const next = mutate(serverState);
-                tx.set(SYNC_DOC, next);
-            }).catch((err) => {
-                console.error('Sync transaction failed:', err);
-            }).finally(() => {
-                pendingWrites--;
-            });
-        }
-
-        SYNC_DOC.onSnapshot((snap) => {
-            if (pendingWrites > 0) return;
-            const data = snap.data();
-            if (data) {
-                applyLocally({
-                    items: data.items || [],
-                    trips: data.trips || [],
-                    categoryOverrides: data.categoryOverrides || {},
-                    categoryOrder: data.categoryOrder || []
-                });
-            } else {
-                SYNC_DOC.set({ items, trips, categoryOverrides, categoryOrder });
-            }
-        });
-
-        const form = document.getElementById('item-form');
-        const itemNameInput = document.getElementById('item-name');
-        const detectedSectionEl = document.getElementById('detected-section');
-        const listView = document.getElementById('list-view');
-        const mapView = document.getElementById('map-view');
-        const historyView = document.getElementById('history-view');
-        const completeTripBtn = document.getElementById('complete-trip-btn');
-        const viewBtns = document.querySelectorAll('.view-btn');
-
-        function showToast() {
-            const toast = document.getElementById('toast');
-            if (!toast) return;
-            toast.textContent = 'Item added!';
-            toast.classList.add('show');
-            setTimeout(() => toast.classList.remove('show'), 2000);
-        }
-
-        function getCategory(name) {
-            const zone = getMapZoneForItem(name);
-            return zone ? zone.label : 'Other';
-        }
-
-        itemNameInput.addEventListener('input', () => {
-            const val = itemNameInput.value.trim();
-            if (val.length > 0) {
-                detectedSectionEl.innerHTML = `<span>${getCategory(val)}</span>`;
-            } else {
-                detectedSectionEl.innerHTML = '';
-            }
-        });
-
-        form.addEventListener('submit', (e) => {
-            e.preventDefault();
-            const name = itemNameInput.value.trim();
-            if (!name) return;
-
-            const newItem = {
-                id: Date.now().toString() + Math.random().toString(36).slice(2, 7),
-                name: name,
-                category: getCategory(name),
-                completed: false
-            };
-
-            sendPush(`${name} added to the list 🛒`);
-            itemNameInput.value = '';
-            detectedSectionEl.innerHTML = '';
-
-            syncMutation(state => ({ ...state, items: [...state.items, newItem] }));
-
-            showToast();
-            itemNameInput.focus();
-        });
-
-        function toggleComplete(id) {
-            syncMutation(state => ({
-                ...state,
-                items: state.items.map(item =>
-                    item.id === id ? { ...item, completed: !item.completed } : item
-                )
-            }));
-        }
-
-        function completeTrip() {
-            if (!items.some(item => item.completed)) return;
-            sendPush('Grocery trip completed - heading home!🏡');
-
-            syncMutation(state => {
-                const completedItems = state.items.filter(item => item.completed);
-                if (completedItems.length === 0) return state;
-
-                const trip = {
-                    id: Date.now().toString(),
-                    date: new Date().toISOString(),
-                    items: completedItems.map(item => ({
-                        name: item.name,
-                        section: item.category
-                    }))
-                };
-
-                return {
-                    ...state,
-                    trips: [...state.trips, trip],
-                    items: state.items.filter(item => !item.completed)
-                };
-            });
-        }
-
-        function updateCompleteTripButton() {
-            const hasCompleted = items.some(item => item.completed);
-            if (hasCompleted) {
-                completeTripBtn.classList.remove('hidden');
-            } else {
-                completeTripBtn.classList.add('hidden');
-            }
-        }
-
-        completeTripBtn.addEventListener('click', completeTrip);
-
-        function deleteItem(id) {
-            syncMutation(state => ({
-                ...state,
-                items: state.items.filter(item => item.id !== id)
-            }));
-        }
-
-        function sendPush(message) {
-          fetch('https://ntfy.sh/grocery-gang-humba-wumba', {
-            method: 'POST',
-            body: message
-          }).catch(() => {});
-        }
-
-        function getGroupedItems() {
-            const grouped = {};
-            items.forEach(item => {
-                const cat = getCategory(item.name);
-                if (!grouped[cat]) grouped[cat] = [];
-                grouped[cat].push(item);
-            });
-            return grouped;
-        }
-
-        function createCategoryCard(label, catItems, color) {
-            const card = document.createElement('div');
-            card.className = 'section-card';
-            if (collapsedCategories.has(label)) {
-                card.classList.add('collapsed');
-            }
-            card.dataset.category = label;
-            card.style.borderTopColor = color;
-
-            const header = document.createElement('div');
-            header.className = 'section-card-header';
-
-            const toggleCollapse = () => {
-                const isNowCollapsed = card.classList.toggle('collapsed');
-                if (isNowCollapsed) {
-                    collapsedCategories.add(label);
-                } else {
-                    collapsedCategories.delete(label);
-                }
-                localStorage.setItem('collapsedCategories', JSON.stringify(Array.from(collapsedCategories)));
-            };
-
-            header.onclick = () => {
-                toggleCollapse();
-            };
-
-            const handle = document.createElement('span');
-            handle.className = 'drag-handle';
-            handle.textContent = '⠿';
-            handle.title = 'Drag to reorder';
-            handle.onclick = (e) => e.stopPropagation();
-
-            const title = document.createElement('h3');
-            title.className = 'section-card-title';
-            title.textContent = label;
-            title.style.color = color;
-
-            const count = document.createElement('span');
-            count.className = 'section-card-count';
-            const activeItems = catItems.filter(i => !i.completed).length;
-            count.textContent = `${activeItems} item${activeItems !== 1 ? 's' : ''}`;
-
-            const collapseBtn = document.createElement('button');
-            collapseBtn.className = 'collapse-btn';
-            collapseBtn.textContent = '▼';
-            collapseBtn.title = 'Toggle visibility';
-            collapseBtn.onclick = (e) => {
-                e.stopPropagation();
-                toggleCollapse();
-            };
-
-            const headerRight = document.createElement('div');
-            headerRight.style.display = 'flex';
-            headerRight.style.alignItems = 'center';
-            headerRight.appendChild(count);
-            headerRight.appendChild(collapseBtn);
-
-            header.appendChild(handle);
-            header.appendChild(title);
-            header.appendChild(headerRight);
-            card.appendChild(header);
-
-            catItems.forEach(item => {
-                const itemDiv = document.createElement('div');
-                itemDiv.className = 'section-card-item';
-
-                const contentDiv = document.createElement('div');
-                contentDiv.className = 'section-card-item-content';
-
-                const checkbox = document.createElement('input');
-                checkbox.type = 'checkbox';
-                checkbox.className = 'checkbox';
-                checkbox.checked = item.completed;
-                checkbox.onchange = () => toggleComplete(item.id);
-
-                const itemLabel = document.createElement('label');
-                itemLabel.className = item.completed ? 'completed-label' : '';
-                itemLabel.textContent = item.name;
-                
-                // Allow users to edit item names when tapped
-                itemLabel.onclick = (e) => {
-                    e.preventDefault();
-                    const newName = prompt("Edit item:", item.name);
-                    if (newName && newName.trim() !== "" && newName !== item.name) {
-                        syncMutation(state => ({
-                            ...state,
-                            items: state.items.map(i => i.id === item.id ? { ...i, name: newName.trim(), category: getCategory(newName.trim()) } : i)
-                        }));
-                    }
-                };
-
-                contentDiv.appendChild(checkbox);
-                contentDiv.appendChild(itemLabel);
-
-                const moveBtn = document.createElement('button');
-                moveBtn.className = 'move-item-btn';
-                moveBtn.textContent = 'Move';
-                moveBtn.onclick = (e) => { e.stopPropagation(); showZonePicker(moveBtn, item); };
-
-                const deleteBtn = document.createElement('button');
-                deleteBtn.className = 'delete-item-btn';
-                deleteBtn.textContent = '✕';
-                deleteBtn.title = 'Delete item';
-                deleteBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item.id); };
-
-                itemDiv.appendChild(contentDiv);
-                itemDiv.appendChild(moveBtn);
-                itemDiv.appendChild(deleteBtn);
-                card.appendChild(itemDiv);
-            });
-
-            return card;
-        }
-
-        function getCategoryDisplayOrder(visibleCats) {
-            const defaultOrder = MAP_ZONES.map(z => z.label).concat(['Other']);
-            const known = visibleCats.filter(c => categoryOrder.includes(c));
-            const unknown = visibleCats.filter(c => !categoryOrder.includes(c));
-            known.sort((a, b) => categoryOrder.indexOf(a) - categoryOrder.indexOf(b));
-            unknown.sort((a, b) => defaultOrder.indexOf(a) - defaultOrder.indexOf(b));
-            return [...known, ...unknown];
-        }
-
-        function renderList() {
-            listView.innerHTML = '';
-            if (items.length === 0) {
-                listView.innerHTML = '<div class="empty-state">Your grocery list is empty. Start adding items!</div>';
-                return;
-            }
-
-            const grouped = getGroupedItems();
-            const grid = document.createElement('div');
-            grid.className = 'section-grid';
-
-            const visibleCats = Object.keys(grouped).filter(cat => grouped[cat].length > 0);
-            const displayOrder = getCategoryDisplayOrder(visibleCats);
-            displayOrder.forEach(category => {
-                const catItems = grouped[category];
-                if (!catItems || catItems.length === 0) return;
-                const zone = MAP_ZONES.find(z => z.label === category);
-                const color = zone ? zone.color : 'var(--gray)';
-                grid.appendChild(createCategoryCard(category, catItems, color));
-            });
-            listView.appendChild(grid);
-
-            if (sortableInstance) {
-                sortableInstance.destroy();
-                sortableInstance = null;
-            }
-            if (typeof Sortable !== 'undefined' && grid.children.length > 1) {
-                sortableInstance = new Sortable(grid, {
-                    handle: '.drag-handle',
-                    animation: 150,
-                    onEnd: function() {
-                        const newVisibleOrder = Array.from(grid.children).map(c => c.dataset.category);
-                        syncMutation(state => {
-                            const hiddenOrder = state.categoryOrder.filter(c => !newVisibleOrder.includes(c));
-                            return { ...state, categoryOrder: [...newVisibleOrder, ...hiddenOrder] };
-                        });
-                    }
-                });
-            }
-
-            const unplaced = items.filter(item => !getMapZoneForItem(item.name));
-            if (unplaced.length > 0) {
-                const unplacedSection = document.createElement('div');
-                unplacedSection.className = 'unplaced-section';
-
-                const title = document.createElement('div');
-                title.className = 'unplaced-title';
-                title.textContent = `⚠ Unplaced Items (${unplaced.length})`;
-                unplacedSection.appendChild(title);
-                const itemsList = document.createElement('div');
-                itemsList.className = 'unplaced-items-list';
-
-                unplaced.forEach(item => {
-                    const itemRow = document.createElement('div');
-                    itemRow.className = 'unplaced-item';
-
-                    const nameSpan = document.createElement('span');
-                    nameSpan.className = 'unplaced-item-name';
-                    nameSpan.textContent = item.name;
-
-                    const checkbox = document.createElement('input');
-                    checkbox.type = 'checkbox';
-                    checkbox.className = 'unplaced-item-checkbox';
-                    checkbox.checked = item.completed;
-                    checkbox.onchange = () => toggleComplete(item.id);
-
-                    const moveBtn = document.createElement('button');
-                    moveBtn.className = 'move-item-btn';
-                    moveBtn.textContent = 'Assign';
-                    moveBtn.style.marginLeft = '8px';
-                    moveBtn.onclick = (e) => { e.stopPropagation(); showZonePicker(moveBtn, item); };
-
-                    const deleteBtn = document.createElement('button');
-                    deleteBtn.className = 'delete-item-btn';
-                    deleteBtn.textContent = '✕';
-                    deleteBtn.title = 'Delete item';
-                    deleteBtn.style.marginLeft = '4px';
-                    deleteBtn.onclick = (e) => { e.stopPropagation(); deleteItem(item.id); };
-
-                    itemRow.appendChild(nameSpan);
-                    itemRow.appendChild(checkbox);
-                    itemRow.appendChild(moveBtn);
-                    itemRow.appendChild(deleteBtn);
-                    itemsList.appendChild(itemRow);
-                });
-
-                unplacedSection.appendChild(itemsList);
-                listView.appendChild(unplacedSection);
-            }
-        }
-
-        function renderHistory() {
-            historyView.innerHTML = '';
-            if (trips.length === 0) {
-                historyView.innerHTML = '<div class="empty-state">No shopping trips yet. Check off items and complete a trip to start tracking!</div>';
-                return;
-            }
-
-            const scrollContainer = document.createElement('div');
-            scrollContainer.className = 'history-scroll';
-            const total = trips.reduce((sum, trip) => sum + trip.items.length, 0);
-            const stats = document.createElement('div');
-            stats.className = 'history-stats';
-            stats.innerHTML = `
-                <div class="history-stat-card">
-                    <div class="history-stat-value">${trips.length}</div>
-                    <div class="history-stat-label">Total Trips</div>
-                </div>
-                <div class="history-stat-card">
-                    <div class="history-stat-value">${total}</div>
-                    <div class="history-stat-label">Items Purchased</div>
-                </div>
-            `;
-            historyView.appendChild(stats);
-
-            const groupedTrips = {};
-            trips.slice().reverse().forEach(trip => {
-                const key = trip.date.slice(0, 10);
-                if (!groupedTrips[key]) groupedTrips[key] = [];
-                groupedTrips[key].push(trip);
-            });
-            Object.entries(groupedTrips).forEach(([dateStr, dateTrips]) => {
-                const group = document.createElement('div');
-                group.className = 'history-date-group';
-
-                const date = new Date(dateStr + 'T00:00:00');
-                const label = date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-
-                const title = document.createElement('div');
-                title.className = 'history-date-title';
-                title.textContent = `${label} (${dateTrips.length} trip${dateTrips.length !== 1 ? 's' : ''})`;
-                group.appendChild(title);
-
-                dateTrips.forEach(trip => {
-                    const tripCard = document.createElement('div');
-                    tripCard.className = 'trip-card';
-
-                    const header = document.createElement('div');
-                    header.className = 'trip-header';
-
-                    const timeEl = document.createElement('span');
-                    timeEl.className = 'trip-date';
-                    const tripTime = new Date(trip.date);
-                    timeEl.textContent = tripTime.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-                    const countEl = document.createElement('span');
-                    countEl.className = 'trip-count';
-                    countEl.textContent = `${trip.items.length} item${trip.items.length !== 1 ? 's' : ''}`;
-                    const toggleIcon = document.createElement('span');
-                    toggleIcon.className = 'trip-toggle-icon';
-                    toggleIcon.textContent = '▼';
-
-                    header.appendChild(timeEl);
-                    header.appendChild(countEl);
-                    header.appendChild(toggleIcon);
-                    tripCard.appendChild(header);
-
-                    const itemsContainer = document.createElement('div');
-                    itemsContainer.className = 'trip-items';
-
-                    trip.items.forEach(tripItem => {
-                        const itemRow = document.createElement('div');
-                        itemRow.className = 'trip-item';
-
-                        const nameSpan = document.createElement('span');
-                        nameSpan.className = 'trip-item-name';
-                        nameSpan.textContent = tripItem.name;
-
-                        const sectionSpan = document.createElement('span');
-                        sectionSpan.className = 'trip-item-section';
-                        sectionSpan.textContent = tripItem.section;
-
-                        itemRow.appendChild(nameSpan);
-                        itemRow.appendChild(sectionSpan);
-                        itemsContainer.appendChild(itemRow);
-                    });
-
-                    tripCard.appendChild(itemsContainer);
-                    tripCard.addEventListener('click', () => {
-                        tripCard.classList.toggle('expanded');
-                    });
-                    group.appendChild(tripCard);
-                });
-
-                scrollContainer.appendChild(group);
-            });
-
-            historyView.appendChild(scrollContainer);
-        }
-
-        const MAP_ZONES = [
-            {
-                id: 'milk', label: 'Milk', color: '#00bcd4', cols: ['A'], rows: [1],
-                keywords: ['milk', 'soy milk', 'almond milk', 'oat milk', 'chocolate milk', 'lactose free milk', 'evaporated milk', 'condensed milk']
+        window.GROCERY_CONFIG = {
+            firebase: {
+                apiKey: "AIzaSyDk92r74eYsNT0EQAepTSZGUpxaJEDj-jk",
+                authDomain: "grocery-gang-c46f8.firebaseapp.com",
+                projectId: "grocery-gang-c46f8",
+                storageBucket: "grocery-gang-c46f8.firebasestorage.app",
+                messagingSenderId: "277765250748",
+                appId: "1:277765250748:web:05b56cc40c2885daacfab9",
+                measurementId: "G-3FW3XYS1P5"
             },
-            {
-                id: 'cream_cheese', label: 'Cream Cheese', color: '#4dd0e1', cols: ['B'], rows: [1],
-                keywords: ['cream cheese', 'neufchatel']
-            },
-            {
-                id: 'eggs_cheese', label: 'Eggs & Cheese', color: '#fdd835', cols: ['A'], rows: [2],
-                keywords: ['egg', 'eggs', 'cheddar', 'mozzarella', 'swiss', 'provolone', 'american cheese', 'cheese slice', 'cheese slices', 'shredded cheese', 'cheese block', 'cheese stick', 'string cheese', 'colby jack', 'pepper jack', 'monterey jack', 'muenster', 'havarti', 'gouda']
-            },
-            {
-                id: 'frozen_waffles_pbj', label: 'Frozen Waffles + PBJ', color: '#8d6e63', cols: ['C'], rows: [2],
-                keywords: ['frozen waffle', 'frozen waffles', 'waffle', 'pancake', 'pancake mix', 'french toast', 'peanut butter', 'jam', 'jelly', 'nutella', 'fluff', 'marshmallow fluff', 'honey', 'syrup', 'maple syrup', 'pb&j', 'pbj']
-            },
-            {
-                id: 'frozen_foods', label: 'Frozen Foods', color: '#64b5f6', cols: ['B'], rows: [2],
-                keywords: ['frozen entree', 'frozen entrée', 'frozen pot pie', 'frozen mac', 'frozen lasagna', 'frozen comfort food', 'frozen meal', 'frozen dinner', 'frozen tv dinner', 'frozen fish stick', 'frozen corndog', 'frozen corn dog', 'frozen snack']
-            },
-            {
-                id: 'frozen_veggie', label: 'Frozen Veggies', color: '#43a047', cols: ['B'], rows: [3],
-                keywords: ['frozen vegetable', 'frozen vegetables', 'frozen veggie', 'frozen vegetarian', 'frozen broccoli', 'frozen spinach', 'frozen mixed vegetable', 'frozen peas', 'frozen corn', 'veggie burger', 'veggie patty', 'veggie nugget', 'meatless', 'plant based frozen']
-            },
-            {
-                id: 'frozen_pizza', label: 'Frozen Pizza', color: '#e53935', cols: ['B'], rows: [4],
-                keywords: ['frozen pizza', 'pizza rolls', 'pizza bites', 'pizza bagel', 'pocket pizza', 'microwave pizza']
-            },
-            {
-                id: 'hair_body', label: 'Hair/Body', color: '#8d6e63', cols: ['D'], rows: [2],
-                keywords: ['shampoo', 'conditioner', 'soap', 'body wash', 'lotion', 'deodorant', 'hair', 'body', 'shampoos']
-            },
-            {
-                id: 'stinky', label: 'Stinky', color: '#bdbdbd', cols: ['D'], rows: [3],
-                keywords: ['cheese', 'olives', 'pickles', 'fermented', 'stinky', 'smelly', 'garlic', 'onion']
-            },
-            {
-                id: 'baby_food', label: 'Baby Food', color: '#81d4fa', cols: ['D'], rows: [4],
-                keywords: ['baby food', 'baby', 'infant', 'formula', 'baby wipes', 'diapers', 'pacifier', 'yogurt pouch', 'yogurt pouches', 'drinkable yogurt', 'yogurt tube', 'yogurt tubes', 'go-gurt', 'baby yogurt', 'kids yogurt']
-            },
-            {
-                id: 'frozen', label: 'Frozen', color: '#2196f3', cols: ['A'], rows: [3],
-                keywords: ['frozen fruit', 'frozen fruits', 'frozen chicken nuggets', 'frozen fries', 'frozen burrito', 'frozen berry', 'frozen']
-            },
-            {
-                id: 'dessert', label: 'Dessert', color: '#e91e63', cols: ['A'], rows: [4],
-                keywords: ['ice cream', 'popsicle', 'popsicles', 'frozen yogurt', 'sherbet', 'sorbet', 'gelato', 'frozen cake', 'frozen pie', 'ice cream cake', 'ice cream sandwich', 'ice cream bar', 'pudding', 'gelatin', 'jello']
-            },
-            {
-                id: 'bread', label: 'Bread', color: '#8d6e63', cols: ['C'], rows: [3, 4],
-                keywords: ['bread', 'tortilla', 'pita', 'naan', 'roll', 'bun', 'rye bread', 'wheat bread', 'white bread', 'pumpernickel', 'baguette', 'croissant', 'bagel', 'english muffin', 'ciabatta', 'focaccia', 'sourdough', 'loaf']
-            },
-            {
-                id: 'orange_juice', label: 'Orange Juice', color: '#ff9800', cols: ['C'], rows: [1],
-                keywords: ['orange juice', 'oj']
-            },
-            {
-                id: 'dental', label: 'Dental', color: '#0d47a1', cols: ['D'], rows: [1],
-                keywords: ['toothbrush', 'toothpaste', 'floss', 'mouthwash', 'dental', 'tooth']
-            },
-            {
-                id: 'tubby_yogurt', label: 'Tubby Yogurt', color: '#4fc3f7', cols: ['E'], rows: [1],
-                keywords: ['yogurt', 'yogurt tub', 'yogurt tubs', 'greek yogurt', 'plain yogurt', 'vanilla yogurt', 'large yogurt']
-            },
-            {
-                id: 'bars', label: 'Bars', color: '#a1887f', cols: ['E'], rows: [2],
-                keywords: ['granola bar', 'protein bar', 'breakfast bar', 'nutrigrain', 'nature valley', 'clif bar', 'kind bar', 'granola', 'bar']
-            },
-            {
-                id: 'wheaties', label: 'Wheaties', color: '#ff9800', cols: ['E'], rows: [3],
-                keywords: ['wheaties', 'shredded wheat', 'wheat cereal', 'raisin bran', 'bran flakes', 'grape nuts', 'cream of wheat', 'oatmeal', 'cereal']
-            },
-            {
-                id: 'cheerios_foofy', label: 'Cheerios & Foofy', color: '#ef9a9a', cols: ['E'], rows: [4],
-                keywords: ['cheerios', 'fruit loops', 'froot loops', 'frosted flakes', 'cocoa puffs', 'cinnamon toast crunch', 'lucky charms', 'puff cereal', 'fruity cereal', 'sugar cereal', 'rice krispies', 'corn flakes']
-            },
-            {
-                id: 'meatz', label: 'MEATZ', color: '#d32f2f', cols: ['F', 'G'], rows: [1],
-                keywords: ['chicken', 'beef', 'pork', 'steak', 'ground beef', 'ground turkey', 'bacon', 'sausage', 'ham', 'turkey', 'lamb', 'ribs', 'brisket', 'roast', 'meat', 'salmon', 'tuna', 'shrimp', 'fish', 'seafood', 'crab', 'lobster', 'scallops', 'tilapia', 'cod', 'catfish', 'hot dog', 'hot dogs', 'pepperoni', 'salami', 'prosciutto', 'deli meat', 'chicken breast', 'chicken thigh', 'chicken wings', 'chicken wing']
-            },
-            {
-                id: 'canned_beans', label: 'Canned Beans', color: '#78909c', cols: ['F'], rows: [2],
-                keywords: ['canned bean', 'canned beans', 'black bean', 'black beans', 'kidney bean', 'kidney beans', 'pinto bean', 'pinto beans', 'chickpea', 'chickpeas', 'garbanzo', 'lentil', 'lentils', 'refried bean', 'refried beans']
-            },
-            {
-                id: 'dry_pasta', label: 'Dry Pasta', color: '#1a237e', cols: ['F'], rows: [3, 4],
-                keywords: ['spaghetti', 'penne', 'rigatoni', 'fettuccine', 'linguine', 'angel hair', 'pasta', 'noodle', 'noodles', 'elbow macaroni', 'rotini', 'farfalle', 'orzo', 'ditalini', 'stelline', 'lasagna noodle', 'lasagna noodles']
-            },
-            {
-                id: 'kid_pasta', label: 'Kid Pasta', color: '#ffb74d', cols: ['G'], rows: [2],
-                keywords: ['mac and cheese', 'spaghetti-os', 'spaghettios', 'kid pasta', 'dino shapes', 'princess pasta', 'animal pasta', 'easy mac']
-            },
-            {
-                id: 'canned_veggies', label: 'Canned Veggies', color: '#ff8a65', cols: ['G'], rows: [3],
-                keywords: ['canned vegetable', 'canned vegetables', 'canned corn', 'canned peas', 'canned green bean', 'canned green beans', 'canned carrot', 'canned carrots', 'canned mushroom', 'canned mushrooms', 'canned spinach', 'canned mixed vegetable', 'canned mixed vegetables']
-            },
-            {
-                id: 'foreign_things', label: 'Foreign', color: '#ce93d8', cols: ['G'], rows: [4],
-                keywords: ['soy sauce', 'teriyaki', 'sriracha', 'curry', 'kimchi', 'sushi', 'wasabi', 'hoisin', 'fish sauce', 'coconut milk', 'chickpea', 'naan', 'pita', 'tahini', 'hummus', 'falafel', 'tortilla', 'salsa', 'taco', 'enchilada', 'quesadilla']
-            },
-            {
-                id: 'nice_cheeses', label: 'Nice Cheeses', color: '#e91e63', cols: ['H'], rows: [1],
-                keywords: ['parmesan', 'asiago', 'ricotta', 'provolone', 'gouda', 'brie', 'camembert', 'pecorino', 'manchego', 'fontina', 'gruyere', 'havarti', 'mascarpone', 'burrata', 'fresh mozzarella', 'mozzarella ball']
-            },
-            {
-                id: 'tortellini_pesto', label: 'Tortellini & Pesto', color: '#66bb6a', cols: ['H'], rows: [2],
-                keywords: ['tortellini', 'pesto', 'ravioli', 'manicotti', 'cannelloni', 'gnocchi', 'agnolotti']
-            },
-            {
-                id: 'tofu_juices', label: 'Tofu & Juices', color: '#81c784', cols: ['H'], rows: [3],
-                keywords: ['tofu', 'tempeh', 'seitan', 'veggie burger', 'plant based', 'apple juice', 'grape juice', 'cranberry juice', 'grapefruit juice', 'grapefruit', 'vegetable juice', 'tomato juice', 'juice', 'lemonade', 'iced tea']
-            },
-            {
-                id: 'produce', label: 'Produce', color: '#4caf50', cols: ['H'], rows: [4],
-                keywords: ['apple', 'banana', 'lettuce', 'tomato', 'onion', 'potato', 'carrot', 'broccoli', 'spinach', 'kale', 'celery', 'cucumber', 'avocado', 'garlic', 'ginger', 'lemon', 'lime', 'orange', 'grapes', 'strawberry', 'blueberry', 'raspberry', 'cilantro', 'parsley', 'basil', 'zucchini', 'squash', 'cabbage', 'cauliflower', 'corn', 'green beans', 'peas', 'asparagus', 'eggplant', 'melon', 'watermelon', 'pineapple', 'mango', 'peach', 'plum', 'pear', 'kiwi', 'mushroom', 'sweet potato', 'bell pepper', 'jalapeno', 'beet', 'turnip', 'parsnip', 'herb', 'salad', 'sprouts', 'brussels sprouts']
-            }
-        ];
-
-        function colToNum(col) { return col.charCodeAt(0) - 65; }
-
-        function getMapZoneForItem(name) {
-            // Strip out parentheses and contents using Regex so "(2)" doesn't ruin the sorting!
-            const cleanName = name.replace(/\s*\([^)]*\)/g, '').toLowerCase().trim();
-            if (categoryOverrides[cleanName]) {
-                const found = MAP_ZONES.find(z => z.id === categoryOverrides[cleanName]);
-                if (found) return found;
-            }
-            for (const zone of MAP_ZONES) {
-                for (const kw of zone.keywords) {
-                    if (cleanName.includes(kw)) return zone;
-                }
-            }
-            return null;
-        }
-
-        function showMapOverlay(zone, zoneKey) {
-            const overlay = document.getElementById('map-overlay');
-            const card = document.getElementById('map-overlay-card');
-            card.innerHTML = '';
-
-            const title = document.createElement('div');
-            title.className = 'map-overlay-title';
-            title.style.color = zone.color;
-            title.textContent = zone.label;
-            card.appendChild(title);
-
-            const zoneItems = items.filter(i => {
-                const z = getMapZoneForItem(i.name);
-                return z && z.id === zone.id;
-            });
-
-            if (zoneItems.length === 0) {
-                const empty = document.createElement('div');
-                empty.className = 'map-overlay-empty';
-                empty.textContent = 'No items in this section yet.';
-                card.appendChild(empty);
-            } else {
-                zoneItems.forEach(item => {
-                    const row = document.createElement('div');
-                    row.className = 'map-overlay-item';
-
-                    const cb = document.createElement('input');
-                    cb.type = 'checkbox';
-                    cb.className = 'checkbox';
-                    cb.checked = item.completed;
-                    cb.onchange = () => toggleComplete(item.id);
-
-                    const label = document.createElement('label');
-                    label.textContent = item.name;
-                    label.style.textDecoration = item.completed ? 'line-through' : 'none';
-                    label.style.color = item.completed ? 'var(--gray)' : '';
-
-                    cb.addEventListener('change', () => {
-                        label.style.textDecoration = cb.checked ? 'line-through' : 'none';
-                        label.style.color = cb.checked ? 'var(--gray)' : '';
-                    });
-
-                    row.appendChild(cb);
-                    row.appendChild(label);
-
-                    const moveBtn = document.createElement('button');
-                    moveBtn.textContent = '⇄';
-                    moveBtn.style.cssText = 'background:none;border:1px solid var(--border);border-radius:4px;cursor:pointer;font-size:14px;padding:2px 6px;color:var(--gray)';
-                    moveBtn.title = 'Move to another section';
-                    moveBtn.onclick = (e) => {
-                        e.stopPropagation();
-                        showZonePicker(moveBtn, item);
-                    };
-                    
-                    const deleteBtn = document.createElement('button');
-                    deleteBtn.className = 'delete-item-btn';
-                    deleteBtn.textContent = '✕';
-                    deleteBtn.title = 'Delete item';
-                    deleteBtn.onclick = (e) => {
-                        e.stopPropagation();
-                        deleteItem(item.id);
-                    };
-                    
-                    row.appendChild(moveBtn);
-                    row.appendChild(deleteBtn);
-
-                    card.appendChild(row);
-                });
-            }
-
-            overlay.classList.add('open');
-        }
-
-        function showZonePicker(anchor, item) {
-            const existing = document.querySelector('.zone-picker');
-            if (existing) existing.remove();
-
-            const picker = document.createElement('div');
-            picker.className = 'zone-picker';
-            
-            const uncatOpt = document.createElement('div');
-            uncatOpt.style.cssText = 'padding:6px 10px;cursor:pointer;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:8px;background:var(--light-gray);margin-bottom:4px;border-bottom:1px solid var(--border)';
-            uncatOpt.onmouseenter = () => uncatOpt.style.background = '#ffebee';
-            uncatOpt.onmouseleave = () => uncatOpt.style.background = 'var(--light-gray)';
-            const uncatDot = document.createElement('span');
-            uncatDot.style.cssText = 'width:10px;height:10px;border-radius:2px;background:#999;flex-shrink:0';
-            uncatOpt.appendChild(uncatDot);
-            uncatOpt.appendChild(document.createTextNode('Uncategorized'));
-            uncatOpt.onclick = () => {
-                const cleanName = item.name.replace(/\s*\([^)]*\)/g, '').toLowerCase().trim();
-                picker.remove();
-                syncMutation(state => {
-                    const overrides = { ...state.categoryOverrides };
-                    delete overrides[cleanName];
-                    return { ...state, categoryOverrides: overrides };
-                });
-                const overlay = document.getElementById('map-overlay');
-                if (overlay && overlay.classList.contains('open')) {
-                    overlay.classList.remove('open');
-                }
-            };
-            picker.appendChild(uncatOpt);
-
-            MAP_ZONES.forEach(z => {
-                const opt = document.createElement('div');
-                opt.style.cssText = 'padding:6px 10px;cursor:pointer;border-radius:4px;font-size:13px;display:flex;align-items:center;gap:8px';
-                opt.onmouseenter = () => opt.style.background = 'var(--light-gray)';
-                opt.onmouseleave = () => opt.style.background = '';
-                
-                const dot = document.createElement('span');
-                dot.style.cssText = `width:10px;height:10px;border-radius:2px;background:${z.color};flex-shrink:0`;
-                opt.appendChild(dot);
-                opt.appendChild(document.createTextNode(z.label));
-                opt.onclick = () => {
-                    const cleanName = item.name.replace(/\s*\([^)]*\)/g, '').toLowerCase().trim();
-                    picker.remove();
-                    syncMutation(state => ({
-                        ...state,
-                        categoryOverrides: { ...state.categoryOverrides, [cleanName]: z.id }
-                    }));
-                    const overlay = document.getElementById('map-overlay');
-                    if (overlay && overlay.classList.contains('open')) {
-                        overlay.classList.remove('open');
-                    }
-                };
-                picker.appendChild(opt);
-            });
-
-            picker.style.cssText = 'position:fixed;visibility:hidden;background:white;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.2);padding:8px;z-index:300;max-height:240px;overflow-y:auto;min-width:180px';
-            document.body.appendChild(picker);
-            
-            const rect = anchor.getBoundingClientRect();
-            const pickerHeight = picker.offsetHeight;
-            const pickerWidth = picker.offsetWidth;
-            const viewportHeight = window.innerHeight;
-            const viewportWidth = window.innerWidth;
-            const padding = 8;
-            
-            let top;
-            const spaceBelow = viewportHeight - rect.bottom;
-            const spaceAbove = rect.top;
-            
-            if (spaceBelow >= pickerHeight + padding) {
-                top = rect.bottom + padding;
-            } else if (spaceAbove >= pickerHeight + padding) {
-                top = rect.top - pickerHeight - padding;
-            } else {
-                if (spaceBelow > spaceAbove) {
-                    top = Math.max(padding, viewportHeight - pickerHeight - padding);
-                } else {
-                    top = Math.max(padding, rect.top - pickerHeight - padding);
-                }
-            }
-            
-            let left = rect.left + rect.width / 2 - pickerWidth / 2;
-            left = Math.max(padding, Math.min(left, viewportWidth - pickerWidth - padding));
-            
-            picker.style.cssText = `position:fixed;top:${top}px;left:${left}px;background:white;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.2);padding:8px;z-index:300;max-height:240px;overflow-y:auto;min-width:180px;visibility:visible`;
-
-            const closePicker = (e) => {
-                if (!picker.contains(e.target) && e.target !== anchor) {
-                    picker.remove();
-                    document.removeEventListener('click', closePicker);
-                }
-            };
-            setTimeout(() => document.addEventListener('click', closePicker), 0);
-        }
-
-        function renderMap() {
-            mapView.innerHTML = '';
-            const scrollWrap = document.createElement('div');
-            scrollWrap.className = 'map-scroll';
-            const grid = document.createElement('div');
-            grid.className = 'store-map';
-
-            const zoneColors = {};
-            MAP_ZONES.forEach(z => {
-                z.cols.forEach(c => z.rows.forEach(r => {
-                    zoneColors[`${c}-${r}`] = z;
-                }));
-            });
-
-            const itemMap = {};
-            items.forEach(item => {
-                const zone = getMapZoneForItem(item.name);
-                const key = zone ? `${zone.cols[0]}-${zone.rows[0]}` : 'unplaced';
-                if (!itemMap[key]) itemMap[key] = [];
-                itemMap[key].push(item);
-            });
-
-            for (let r = 1; r <= 4; r++) {
-                for (let ci = 0; ci < 8; ci++) {
-                    const cell = document.createElement('div');
-                    const colLetter = String.fromCharCode(65 + ci);
-                    const key = `${colLetter}-${r}`;
-                    const zone = zoneColors[key];
-
-                    if (zone) {
-                        const isFirst = colLetter === zone.cols[0] && r === zone.rows[0];
-                        cell.className = 'map-cell map-cell-zone';
-                        cell.style.background = zone.color + '30';
-                        cell.style.borderColor = zone.color;
-                        if (isFirst) {
-                            const label = document.createElement('div');
-                            label.className = 'map-cell-label';
-                            label.style.color = zone.color;
-                            label.textContent = zone.label;
-                            cell.appendChild(label);
-                        }
-
-                        const zoneKey = `${zone.cols[0]}-${zone.rows[0]}`;
-                        const zoneItems = itemMap[zoneKey] || [];
-                        zoneItems.forEach(item => {
-                            if (!item.completed) {
-                                const dot = document.createElement('div');
-                                dot.className = 'map-item-dot';
-                                dot.textContent = '• ' + item.name;
-                                cell.appendChild(dot);
-                            }
-                        });
-
-                        const zoneRef = zone;
-                        cell.addEventListener('click', (e) => {
-                            e.stopPropagation();
-                            showMapOverlay(zoneRef, zoneKey);
-                        });
-                    } else {
-                        cell.className = 'map-cell map-cell-empty';
-                    }
-
-                    grid.appendChild(cell);
-                }
-            }
-
-            scrollWrap.appendChild(grid);
-            mapView.appendChild(scrollWrap);
-
-            const unplaced = items.filter(item => {
-                return !item.completed && !getMapZoneForItem(item.name);
-            });
-
-            if (unplaced.length > 0) {
-                const box = document.createElement('div');
-                box.className = 'map-unplaced';
-                box.innerHTML = `<div class="map-unplaced-title">Unplaced Items (no map zone) — Click to assign</div>`;
-                const wrap = document.createElement('div');
-                wrap.className = 'map-unplaced-items';
-                unplaced.forEach(item => {
-                    const tag = document.createElement('button');
-                    tag.className = 'map-unplaced-tag';
-                    tag.type = 'button';
-                    tag.textContent = item.name;
-                    tag.onclick = (e) => {
-                        e.stopPropagation();
-                        showZonePicker(tag, item);
-                    };
-                    wrap.appendChild(tag);
-                });
-                box.appendChild(wrap);
-                mapView.appendChild(box);
-            }
-
-            const pixelWrap = document.createElement('div');
-            pixelWrap.style.cssText = 'display:flex;justify-content:center;gap:24px;margin-top:16px';
-            const canvas1 = document.createElement('canvas');
-            canvas1.width = 90;
-            canvas1.height = 90;
-            const canvas2 = document.createElement('canvas');
-            canvas2.width = 90;
-            canvas2.height = 90;
-            drawTortellini(canvas1.getContext('2d'));
-            drawIceCream(canvas2.getContext('2d'));
-            pixelWrap.appendChild(canvas1);
-            pixelWrap.appendChild(canvas2);
-            mapView.appendChild(pixelWrap);
-        }
-
-        function drawTortellini(ctx) {
-            const S = 3;
-            const set = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(x * S, y * S, S, S) };
-            const g = '#e5a520', d = '#c48a0e', e = '#333', w = '#fff';
-            for (let y = 0; y < 30; y++)
-                for (let x = 0; x < 30; x++) {
-                    const body = (x - 15) ** 2 + (y - 13) ** 2 < 130 && (x - 15) ** 2 + (y - 13) ** 2 > 20;
-                    if (!body) continue;
-                    set(x, y, (x + y) % 4 === 0 ? d : g);
-                }
-
-            set(11, 10, e); set(12, 10, e);
-            set(11, 11, e);
-            set(18, 10, e); set(19, 10, e); set(19, 11, e);
-            set(11, 9, w); set(18, 9, w);
-            set(13, 17, e); set(14, 18, e); set(15, 18, e); set(16, 17, e);
-            for (let i = 0; i < 7; i++) set(i + 1, 27 - i, w);
-            for (let i = 0; i < 6; i++) set(i + 2, 27 - i, w);
-            set(0, 27, w);
-            set(1, 26, w);
-            for (let i = 0; i < 6; i++) set(i + 23, 27 - i, w);
-            for (let i = 0; i < 5; i++) set(i + 24, 27 - i, w);
-        }
-
-        function drawIceCream(ctx) {
-            const S = 3;
-            const set = (x, y, c) => { ctx.fillStyle = c; ctx.fillRect(x * S, y * S, S, S) };
-            const p = '#f0a0c0', dp = '#d080a0', br = '#b07a4a', dbr = '#8a5e30', e = '#333', w = '#fff', r = '#e03030';
-            for (let y = 0; y < 30; y++)
-                for (let x = 0; x < 30; x++) {
-                    if ((x - 15) ** 2 + (y - 9) ** 2 < 100) set(x, y, (x + y) % 3 === 0 ? dp : p);
-                    if (x > 8 && x < 22 && y > 17 && y < 28 && (x - 15) * 2.5 + 26 > y && -(x - 15) * 2.5 + 26 > y)
-                        set(x, y, (x + y) % 2 === 0 ? dbr : br);
-                }
-
-            set(11, 7, e); set(12, 7, e);
-            set(11, 8, e);
-            set(18, 7, e); set(19, 7, e); set(19, 8, e);
-            set(11, 6, w); set(18, 6, w);
-            set(13, 13, r); set(14, 12, r); set(15, 12, r); set(16, 13, r);
-            set(13, 14, r); set(14, 14, r);
-            set(15, 14, r); set(16, 14, r);
-            set(14, 11, r); set(15, 11, r);
-            set(13, 10, w); set(14, 10, w);
-            set(15, 10, w); set(16, 10, w);
-
-            for (let i = 0; i < 7; i++) set(i + 23, i + 2, w);
-            for (let i = 0; i < 6; i++) set(i + 23, i + 3, w);
-            set(29, 2, w);
-            set(28, 3, w);
-        }
-
-        function switchView(view) {
-            viewBtns.forEach(b => b.classList.remove('active'));
-            const activeBtn = document.querySelector(`.view-btn[data-view="${view}"]`);
-            if (activeBtn) activeBtn.classList.add('active');
-            document.getElementById('view-select').value = view;
-            currentView = view;
-            listView.classList.add('hidden');
-            mapView.classList.add('hidden');
-            historyView.classList.add('hidden');
-            if (view === 'list') listView.classList.remove('hidden');
-            else if (view === 'map') mapView.classList.remove('hidden');
-            else historyView.classList.remove('hidden');
-        }
-
-        viewBtns.forEach(btn => {
-            btn.addEventListener('click', () => switchView(btn.dataset.view));
-        });
-
-        document.getElementById('view-select').addEventListener('change', (e) => {
-            switchView(e.target.value);
-        });
-
-        document.getElementById('map-overlay').addEventListener('click', (e) => {
-            if (e.target === e.currentTarget) {
-                e.currentTarget.classList.remove('open');
-            }
-        });
-
-        renderList();
-        renderMap();
-        renderHistory();
-        updateCompleteTripButton();
+            collection: "grocery-data-v2",
+            document: "shared-list-test", // Tip: change to "shared-list-test" for a sandbox dry run
+            ntfyUrl: "https://ntfy.sh/grocery-gang-humba-wumba",
+            requireAuthentication: false,
+            // Flip to true to sync learned store maps/routes across household phones in Firestore
+            // (keep false if you want GPS coordinates stored locally on this device only).
+            firebaseLearningSync: false
+        };
     </script>
+    <script src="grocery-learning.js"></script>
 </body>
 </html>
-
