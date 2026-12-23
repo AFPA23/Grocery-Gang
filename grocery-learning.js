@@ -1,6 +1,7 @@
 /* ===========================================================
    GROCERY GANG 2.0
    v1-Compatible Schema + Offline-First Sync + Dynamic GPS Map
+   Exposes window.GroceryGangAPI for grocery-admin.js
    =========================================================== */
 
 (() => {
@@ -8,8 +9,7 @@
 
     const CONFIG = window.GROCERY_CONFIG;
 
-    const SETTINGS = {
-        // Tuned for real indoor grocery store GPS conditions
+    const DEFAULT_SETTINGS = {
         maxAccuracy: 65,
         maxPositionAge: 45000,
         nearbyMeters: 18,
@@ -75,6 +75,11 @@
         }
     }
 
+    const SETTINGS = { ...DEFAULT_SETTINGS, ...(read(PREFIX + 'tuning', {}) || {}) };
+
+    let aliases = read(PREFIX + 'aliases', {});
+    if (!aliases || typeof aliases !== 'object' || Array.isArray(aliases)) aliases = {};
+
     function el(tag, className = '', text) {
         const node = document.createElement(tag);
         if (className) node.className = className;
@@ -114,10 +119,17 @@
         bar.classList.toggle('hidden', !message);
     }
 
-    function notify(message) {
+    function isNtfyMuted() {
+        return read(PREFIX + 'muteNtfy', false) === true;
+    }
+
+    function notify(message, force = false) {
+        if (!force && isNtfyMuted()) return Promise.resolve(false);
         const url = CONFIG.ntfyUrl;
-        if (!url || url.includes('your-topic-name')) return;
-        fetch(url, { method: 'POST', body: message }).catch(() => {});
+        if (!url || url.includes('your-topic-name')) return Promise.resolve(false);
+        return fetch(url, { method: 'POST', body: message })
+            .then(res => res.ok)
+            .catch(() => false);
     }
 
     function median(values) {
@@ -135,7 +147,7 @@
         return String(name || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
     }
 
-    function normalize(name) {
+    function rawNormalize(name) {
         const base = String(name || '')
             .toLowerCase()
             .replace(/\s*\([^)]*\)/g, '')
@@ -158,12 +170,34 @@
         }).join(' ');
     }
 
+    function normalize(name) {
+        let key = rawNormalize(name);
+        const seen = new Set();
+        while (aliases[key] && !seen.has(key)) {
+            seen.add(key);
+            key = aliases[key];
+        }
+        return key;
+    }
+
     function dateLabel(ts) {
         return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
     }
 
     function timeLabel(ts) {
         return new Date(ts).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function downloadJson(filename, payload) {
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = el('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
 
     const deviceId = read(PREFIX + 'deviceId', null) || uid();
@@ -315,11 +349,8 @@
 
             case 'override': {
                 const overrides = { ...base.categoryOverrides };
-                if (op.categoryId === null) {
-                    delete overrides[op.key];
-                } else {
-                    overrides[op.key] = op.categoryId;
-                }
+                if (op.categoryId === null) delete overrides[op.key];
+                else overrides[op.key] = op.categoryId;
                 return {
                     ...base,
                     categoryOverrides: overrides,
@@ -331,6 +362,13 @@
                 };
             }
 
+            case 'resetAllOverrides':
+                return {
+                    ...base,
+                    categoryOverrides: {},
+                    items: base.items.map(i => ({ ...i, category: categoryFor(i.name, {}).label }))
+                };
+
             case 'reorder':
                 return {
                     ...base,
@@ -338,6 +376,21 @@
                         ...op.visible,
                         ...base.categoryOrder.filter(l => !op.visible.includes(l))
                     ]
+                };
+
+            case 'resetOrder':
+                return { ...base, categoryOrder: [] };
+
+            case 'uncheckAll':
+                return {
+                    ...base,
+                    items: base.items.map(i => ({ ...i, completed: false, checkedAt: null }))
+                };
+
+            case 'clearCompleted':
+                return {
+                    ...base,
+                    items: base.items.filter(i => !i.completed)
                 };
 
             case 'completeTrip': {
@@ -364,6 +417,31 @@
                     items: base.items.filter(i => !purchasedIds.has(i.id))
                 };
             }
+
+            case 'deleteTrip':
+                return { ...base, trips: base.trips.filter(t => t.id !== op.tripId) };
+
+            case 'editTrip':
+                return {
+                    ...base,
+                    trips: base.trips.map(t =>
+                        t.id === op.tripId
+                            ? {
+                                ...t,
+                                storeName: op.storeName !== undefined ? op.storeName : t.storeName,
+                                date: op.date || t.date
+                            }
+                            : t
+                    )
+                };
+
+            case 'pruneTrips': {
+                const removeSet = new Set(op.removeIds || []);
+                return { ...base, trips: base.trips.filter(t => !removeSet.has(t.id)) };
+            }
+
+            case 'replaceAll':
+                return normalizeState(op.data);
 
             default:
                 return base;
@@ -397,6 +475,7 @@
     const savedMapMode = read(PREFIX + 'mapMode', 'list');
     let mapMode = ['list', 'all', 'heat', 'routes'].includes(savedMapMode) ? savedMapMode : 'list';
     let currentView = 'list';
+    let lastNonAdminView = 'list';
     let collapsed = new Set(read('collapsedCategories', []));
 
     let model = new Map();
@@ -410,6 +489,7 @@
     let syncDoc = null;
     let learningCollection = null;
     let storeCollection = null;
+    let backupsCollection = null;
     let unsubscribeList = null;
     let unsubscribeTrips = null;
     let unsubscribeStores = null;
@@ -429,6 +509,13 @@
     const canvas = $('store-map');
     const ctx = canvas.getContext('2d');
 
+    const adminListeners = new Set();
+    function notifyAdmin(event = 'render') {
+        adminListeners.forEach(fn => {
+            try { fn(event); } catch (err) { console.warn('Admin listener error:', err); }
+        });
+    }
+
     function currentStore() {
         return stores.find(s => s.id === storeId) || stores[0];
     }
@@ -444,6 +531,7 @@
     function saveStores() { save(PREFIX + 'stores', stores); }
     function saveSession() { save(PREFIX + 'session', session); }
     function saveLearning() { return save(PREFIX + 'learningTrips', learnedTrips); }
+    function saveAliases() { save(PREFIX + 'aliases', aliases); }
 
     /* =======================================================
        FIREBASE & OFFLINE-SAFE SYNC ENGINE
@@ -470,6 +558,7 @@
         syncDoc = db.collection(CONFIG.collection).doc(CONFIG.document);
         learningCollection = syncDoc.collection('learningTrips');
         storeCollection = syncDoc.collection('learningStores');
+        backupsCollection = syncDoc.collection('backups');
         firebaseReady = true;
 
         report('Syncing with Firebase…');
@@ -499,6 +588,7 @@
 
         if (LEARNING_CLOUD) connectLearningCloud();
         if (pendingOps.length) flushPendingOps();
+        notifyAdmin('firebaseReady');
     }
 
     function initializeFirebase() {
@@ -559,14 +649,15 @@
         state = computeState();
         saveState();
         renderAll();
-        flushPendingOps();
+        return flushPendingOps();
     }
 
     async function flushPendingOps() {
-        if (syncBusy || !pendingOps.length) return;
+        if (syncBusy || !pendingOps.length) return true;
         if (!firebaseReady || !syncDoc || navigator.onLine === false) {
             report(`Offline — ${pendingOps.length} change(s) queued locally`, false, true);
-            return;
+            notifyAdmin('queue');
+            return false;
         }
 
         syncBusy = true;
@@ -588,7 +679,7 @@
                         }
                     }
 
-                    // Spread serverRaw first so unknown fields are never dropped
+                    // Preserve any unknown fields from serverRaw
                     tx.set(syncDoc, { ...serverRaw, ...next });
                     return next;
                 });
@@ -607,12 +698,15 @@
                     true
                 );
                 syncBusy = false;
-                return;
+                notifyAdmin('queue');
+                return false;
             }
         }
 
         syncBusy = false;
         report('');
+        notifyAdmin('queue');
+        return true;
     }
 
     $('retry-sync-btn').onclick = () => {
@@ -681,8 +775,8 @@
         );
     }
 
-    async function updateStore(change) {
-        const original = currentStore();
+    async function updateStore(change, targetId = storeId) {
+        const original = stores.find(s => s.id === targetId) || currentStore();
         const local = change(original);
 
         stores = stores.map(s => (s.id === local.id ? local : s));
@@ -707,28 +801,39 @@
         }
     }
 
-    $('upload-learning').onclick = async () => {
-        if (!LEARNING_CLOUD || !firebaseReady) return;
-        if (!confirm('Upload locally saved learning trips and store calibrations to Firebase?')) return;
-        const button = $('upload-learning');
-        button.disabled = true;
-        try {
-            for (const store of stores) {
-                const ref = storeCollection.doc(store.id);
-                if (!(await ref.get()).exists) await ref.set(store);
-            }
-            for (const trip of [...learnedTrips]) {
-                const ref = learningCollection.doc(trip.id);
-                if (!(await ref.get()).exists) await ref.set(trip);
-            }
-            toast('Local learning trips uploaded.');
-        } catch (err) {
-            console.error(err);
-            toast('Upload failed. Check Firestore rules or connection.');
-        } finally {
-            button.disabled = false;
+    async function deleteStoreById(targetId) {
+        if (session && session.storeId === targetId) {
+            toast('Pause or discard your active shopping session for this store first.');
+            return false;
         }
-    };
+        if (stores.length <= 1) {
+            toast('You need to keep at least one store.');
+            return false;
+        }
+        const target = stores.find(s => s.id === targetId);
+        if (!target) return false;
+
+        stores = stores.filter(s => s.id !== targetId);
+        learnedTrips = learnedTrips.filter(t => t.storeId !== targetId);
+        if (storeId === targetId) {
+            storeId = stores[0].id;
+            save(PREFIX + 'selectedStore', storeId);
+        }
+
+        saveStores();
+        saveLearning();
+
+        if (LEARNING_CLOUD && firebaseReady && storeCollection) {
+            storeCollection.doc(targetId).delete().catch(() => {});
+        }
+
+        $('calibration-detail').replaceChildren();
+        resetMap();
+        refreshStoreSelector();
+        rebuildLearning();
+        toast(`Deleted ${target.name}.`);
+        return true;
+    }
 
     /* =======================================================
        GROCERY LIST ACTIONS
@@ -993,6 +1098,7 @@
         rebuildLearning();
         notify('Grocery trip completed - heading home!🏡');
         toast(events.length ? 'Trip completed! Grocery Gang is learning.' : 'Trip completed!');
+        notifyAdmin('tripCompleted');
     }
 
     $('complete-trip-btn').onclick = completeTrip;
@@ -1045,22 +1151,30 @@
         $('route-direction').value = currentStore().direction || 'auto';
     }
 
-    $('store-select').onchange = event => {
-        if (session) return;
-        storeId = event.target.value;
+    function selectStoreById(id) {
+        if (session) {
+            toast('Pause or finish your shopping session before switching stores.');
+            return false;
+        }
+        if (!stores.some(s => s.id === id)) return false;
+        storeId = id;
         save(PREFIX + 'selectedStore', storeId);
         $('calibration-detail').replaceChildren();
         resetMap();
         refreshStoreSelector();
         rebuildLearning();
-    };
+        return true;
+    }
 
-    $('add-store').onclick = async () => {
-        if (session) return;
-        const name = prompt('Store name:')?.trim();
-        if (!name) return;
+    function addStoreByName(name) {
+        if (session) {
+            toast('Pause or finish your shopping session before adding a store.');
+            return null;
+        }
+        const trimmed = String(name || '').trim();
+        if (!trimmed) return null;
 
-        const store = { id: uid(), name, direction: 'auto', calibration: {} };
+        const store = { id: uid(), name: trimmed, direction: 'auto', calibration: {} };
         stores.push(store);
         storeId = store.id;
         saveStores();
@@ -1073,6 +1187,15 @@
         resetMap();
         refreshStoreSelector();
         rebuildLearning();
+        return store;
+    }
+
+    $('store-select').onchange = event => selectStoreById(event.target.value);
+
+    $('add-store').onclick = () => {
+        if (session) return;
+        const name = prompt('Store name:')?.trim();
+        if (name) addStoreByName(name);
     };
 
     $('rename-store').onclick = async () => {
@@ -1450,9 +1573,10 @@
             .slice(0, SETTINGS.learningTripLimit);
 
         function productFor(ev) {
-            if (!model.has(ev.key)) {
-                model.set(ev.key, {
-                    key: ev.key,
+            const key = normalize(ev.key || ev.name);
+            if (!model.has(key)) {
+                model.set(key, {
+                    key,
                     name: ev.name,
                     category: ev.category,
                     samples: [],
@@ -1465,7 +1589,7 @@
                     progress: null
                 });
             }
-            return model.get(ev.key);
+            return model.get(key);
         }
 
         function associate(product, key, score) {
@@ -1478,10 +1602,11 @@
 
             for (let i = 0; i < events.length; i++) {
                 const ev = events[i];
+                const evKey = normalize(ev.key || ev.name);
                 const product = productFor(ev);
                 product.trips.add(trip.id);
                 product.lastPurchased = Math.max(product.lastPurchased, ev.checkedAt);
-                product.samples.push({ ...ev, tripId: trip.id });
+                product.samples.push({ ...ev, key: evKey, tripId: trip.id });
 
                 if (events.length >= 3) {
                     product.progressTotal += (i / (events.length - 1)) * w;
@@ -1490,12 +1615,13 @@
 
                 for (let j = i + 1; j < events.length && j <= i + SETTINGS.relationshipSteps; j++) {
                     const other = events[j];
-                    if (ev.key === other.key) continue;
+                    const otherKey = normalize(other.key || other.name);
+                    if (evKey === otherKey) continue;
                     const secs = (other.checkedAt - ev.checkedAt) / 1000;
                     if (secs > SETTINGS.relationshipSeconds) break;
                     const score = w * Math.exp(-secs / 35) * (secs < 2 ? 0.25 : 1) / (j - i);
-                    associate(product, other.key, score);
-                    associate(productFor(other), ev.key, score);
+                    associate(product, otherKey, score);
+                    associate(productFor(other), evKey, score);
                 }
             }
         }
@@ -1551,7 +1677,7 @@
     function smartRoute() {
         const active = state.items.filter(i => !i.completed);
         const lastEvent = session?.events.at(-1);
-        const lastProduct = lastEvent ? model.get(lastEvent.key) : null;
+        const lastProduct = lastEvent ? model.get(normalize(lastEvent.key || lastEvent.name)) : null;
         const pos = usablePosition();
 
         return active.map(item => {
@@ -2098,7 +2224,7 @@
         const route = smartRoute();
         const nearby = route.filter(e => e.nearbyDistance <= SETTINGS.nearbyMeters);
         const lastEvent = session?.events.at(-1);
-        const lastProduct = lastEvent ? model.get(lastEvent.key) : null;
+        const lastProduct = lastEvent ? model.get(normalize(lastEvent.key || lastEvent.name)) : null;
         const shown = new Set(nearby.map(e => e.item.id));
 
         const associated = route.filter(e =>
@@ -2161,7 +2287,7 @@
     }
 
     /* =======================================================
-       HISTORY & BACKUPS
+       HISTORY VIEW
        ======================================================= */
 
     function renderHistory() {
@@ -2179,6 +2305,7 @@
 
         if (!state.trips.length) {
             container.appendChild(el('div', 'empty-state', 'Complete a grocery trip to start tracking history.'));
+            return;
         }
 
         const groups = new Map();
@@ -2211,27 +2338,6 @@
             }
             container.appendChild(group);
         }
-
-        const obs = learnedTrips.reduce((s, t) => s + (t.events?.length || 0), 0);
-        $('learning-data-summary').textContent =
-            `${learnedTrips.length} learning trips · ${obs} checkoff observations · ${stores.length} store(s). ` +
-            (LEARNING_CLOUD ? 'Shared Firebase learning enabled.' : 'Learning data is stored locally on this device.');
-
-        $('upload-learning').classList.toggle('hidden', !LEARNING_CLOUD);
-
-        const learningHistory = $('learning-history');
-        learningHistory.replaceChildren();
-        [...learnedTrips].sort((a, b) => b.finishedAt - a.finishedAt).forEach(trip => {
-            const wrapper = el('div', 'learning-trip');
-            const row = el('div', 'row');
-            const name = stores.find(s => s.id === trip.storeId)?.name || 'Store';
-            row.append(
-                el('span', '', `${name} · ${dateLabel(trip.finishedAt)} · ${trip.events?.length || 0} items`),
-                btn('Remove', () => removeLearningTrip(trip.id), 'small-button')
-            );
-            wrapper.appendChild(row);
-            learningHistory.appendChild(wrapper);
-        });
     }
 
     async function removeLearningTrip(id) {
@@ -2244,40 +2350,6 @@
         rebuildLearning();
         toast('Learning trip removed.');
     }
-
-    function downloadJson(filename, payload) {
-        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const link = el('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
-    }
-
-    $('export-full-backup').onclick = () => {
-        downloadJson(
-            `grocery-gang-FULL-backup-${new Date().toISOString().slice(0, 10)}.json`,
-            {
-                version: 2,
-                exportedAt: new Date().toISOString(),
-                source: `${CONFIG.collection}/${CONFIG.document}`,
-                listData: state,
-                learningData: { stores, learnedTrips }
-            }
-        );
-        toast('Full backup downloaded!');
-    };
-
-    $('export-learning').onclick = () => {
-        if (!confirm('This file contains store coordinates and shopping locations. Export now?')) return;
-        downloadJson(
-            `grocery-gang-learning-${new Date().toISOString().slice(0, 10)}.json`,
-            { version: 2, exportedAt: new Date().toISOString(), stores, learnedTrips }
-        );
-    };
 
     /* =======================================================
        STATUS, RENDERING & NAVIGATION
@@ -2314,6 +2386,7 @@
         }
 
         message += LEARNING_CLOUD ? ` · ${learningSyncMessage || 'Shared learning'}` : ' · Local learning';
+        if (isNtfyMuted()) message += ' · 🔕 Muted';
         status.textContent = message;
 
         $('store-select').disabled = Boolean(session);
@@ -2321,7 +2394,7 @@
         $('session-options').classList.toggle('hidden', !session || session.active);
         $('complete-trip-btn').classList.toggle(
             'hidden',
-            currentView === 'history' || !state.items.some(i => i.completed)
+            currentView === 'history' || currentView === 'admin' || !state.items.some(i => i.completed)
         );
     }
 
@@ -2333,21 +2406,40 @@
         if (currentView === 'list') renderList();
         if (currentView === 'history') renderHistory();
         if (currentView === 'map') renderMap();
+        if (currentView === 'admin') notifyAdmin('render');
     }
 
     function switchView(view) {
+        const previous = currentView;
+        if (view !== 'admin') lastNonAdminView = view;
         currentView = view;
-        $('view-select').value = view;
+
+        if (view !== 'admin') $('view-select').value = view;
         document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-        for (const name of ['list', 'map', 'history']) $(name + '-view').classList.toggle('hidden', name !== view);
-        $('shopping-panel').classList.toggle('hidden', view === 'history');
-        $('input-panel').classList.toggle('hidden', view === 'history');
+        $('admin-toggle').classList.toggle('active', view === 'admin');
+
+        for (const name of ['list', 'map', 'history', 'admin']) {
+            $(name + '-view').classList.toggle('hidden', name !== view);
+        }
+
+        const hideTopPanels = view === 'history' || view === 'admin';
+        $('shopping-panel').classList.toggle('hidden', hideTopPanels);
+        $('input-panel').classList.toggle('hidden', hideTopPanels);
         $('list-modes').classList.toggle('hidden', view !== 'list');
+
+        if (previous === 'admin' && view !== 'admin') notifyAdmin('leaveAdmin');
+        if (view === 'admin') notifyAdmin('enterAdmin');
         renderAll();
     }
 
     document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => switchView(b.dataset.view); });
     $('view-select').onchange = e => switchView(e.target.value);
+
+    $('admin-toggle').onclick = () => {
+        switchView(currentView === 'admin' ? lastNonAdminView : 'admin');
+    };
+    $('open-admin-from-history').onclick = () => switchView('admin');
+    $('admin-back-btn').onclick = () => switchView(lastNonAdminView);
 
     document.querySelectorAll('[data-list-mode]').forEach(b => {
         b.onclick = () => {
@@ -2420,6 +2512,88 @@
         for (let i = 0; i < 6; i++) set(i + 23, i + 3, w);
         set(29, 2, w); set(28, 3, w);
     }
+
+    /* =======================================================
+       PUBLIC BRIDGE FOR grocery-admin.js
+       ======================================================= */
+
+    window.GroceryGangAPI = {
+        PREFIX,
+        CONFIG,
+        DEFAULT_SETTINGS,
+        CATEGORIES,
+        OTHER,
+        LEARNING_CLOUD,
+
+        $, el, btn, read, save, uid, toast, notify, downloadJson,
+        dateLabel, timeLabel, rawNormalize, normalize, cleanName, categoryFor,
+
+        getState: () => state,
+        getConfirmedState: () => confirmedState,
+        getPendingOps: () => pendingOps,
+        clearPendingOps: () => {
+            pendingOps = [];
+            savePendingOps();
+            state = computeState();
+            saveState();
+            report('');
+            renderAll();
+            notifyAdmin('queue');
+        },
+        flushPendingOps,
+        queueOp,
+        normalizeState,
+
+        getStores: () => stores,
+        getStoreId: () => storeId,
+        currentStore,
+        selectStoreById,
+        addStoreByName,
+        updateStore,
+        deleteStoreById,
+        setStores: next => { stores = next; saveStores(); refreshStoreSelector(); rebuildLearning(); },
+
+        getLearnedTrips: () => learnedTrips,
+        setLearnedTrips: next => { learnedTrips = next; saveLearning(); rebuildLearning(); },
+        removeLearningTrip,
+
+        getAliases: () => aliases,
+        setAliases: next => { aliases = next; saveAliases(); rebuildLearning(); },
+
+        getSettings: () => SETTINGS,
+        updateTuning: patch => {
+            Object.assign(SETTINGS, patch);
+            const overrides = {};
+            for (const key of Object.keys(DEFAULT_SETTINGS)) {
+                if (SETTINGS[key] !== DEFAULT_SETTINGS[key]) overrides[key] = SETTINGS[key];
+            }
+            save(PREFIX + 'tuning', overrides);
+            rebuildLearning();
+        },
+        resetTuning: () => {
+            Object.assign(SETTINGS, DEFAULT_SETTINGS);
+            save(PREFIX + 'tuning', {});
+            rebuildLearning();
+        },
+
+        getModel: () => model,
+        getGeometry: () => geometry,
+        getSession: () => session,
+        getFirebase: () => ({
+            ready: firebaseReady,
+            db,
+            syncDoc,
+            backupsCollection,
+            learningCollection,
+            storeCollection
+        }),
+
+        switchView,
+        renderAll,
+        rebuildLearning,
+        renderShoppingStatus,
+        onAdminEvent: fn => adminListeners.add(fn)
+    };
 
     /* =======================================================
        STARTUP
