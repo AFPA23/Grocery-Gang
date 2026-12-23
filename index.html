@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#2e7d32">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Grocery Gang">
+    <title>Grocery Gang</title>
+    <link rel="stylesheet" href="grocery-learning.css">
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
+</head>
+<body>
+    <header class="app-header">
+        <h1>Grocery Gang</h1>
+        <button id="dark-mode-toggle" class="icon-button" type="button" aria-label="Toggle dark mode">🌓</button>
+        <nav class="view-toggle">
+            <button type="button" class="view-btn active" data-view="list">List</button>
+            <button type="button" class="view-btn" data-view="map">Map</button>
+            <button type="button" class="view-btn" data-view="history">History</button>
+        </nav>
+        <select id="view-select" class="view-select" aria-label="Select view">
+            <option value="list">List</option>
+            <option value="map">Map</option>
+            <option value="history">History</option>
+        </select>
+    </header>
+
+    <div id="connection-bar" class="connection-bar hidden">
+        <span id="connection-status" class="connection-status" role="status"></span>
+        <button id="retry-sync-btn" type="button" class="small-button hidden">Retry Sync</button>
+    </div>
+
+    <section id="auth-panel" class="panel hidden">
+        <h2>Grocery Gang Sign In</h2>
+        <form id="auth-form">
+            <input type="email" class="text-input" id="auth-email" placeholder="Email" autocomplete="email" required>
+            <input type="password" class="text-input" id="auth-password" placeholder="Password" autocomplete="current-password" required>
+            <button class="btn primary full" type="submit">Sign In</button>
+        </form>
+        <div id="auth-message" class="muted"></div>
+    </section>
+
+    <main id="app-content">
+        <section class="panel" id="input-panel">
+            <form id="item-form" class="row">
+                <input type="text" id="item-name" class="text-input" placeholder="Add an item (e.g., Tortellini, pesto, more tortellini)" autocomplete="off" required>
+                <button class="btn primary" type="submit">Add</button>
+            </form>
+            <div id="detected-section" class="detected-section"></div>
+        </section>
+
+        <section class="panel" id="shopping-panel">
+            <div class="row">
+                <select id="store-select" class="text-input" aria-label="Select grocery store"></select>
+                <button type="button" class="btn secondary" id="add-store" aria-label="Add store">＋</button>
+            </div>
+            <button id="shopping-toggle" class="btn primary full" type="button">🛒 Start Shopping</button>
+            <div id="shopping-status" class="shopping-status" role="status"></div>
+            <div id="session-options" class="hidden">
+                <button type="button" class="btn secondary full" id="discard-session">Discard learning session</button>
+            </div>
+            <div class="segment" id="list-modes">
+                <button type="button" data-list-mode="categories">Categories</button>
+                <button type="button" data-list-mode="route">Smart Route</button>
+            </div>
+        </section>
+
+        <button id="complete-trip-btn" class="btn primary full hidden" type="button">✓ Complete Trip</button>
+
+        <section id="list-view"></section>
+
+        <section id="map-view" class="hidden">
+            <div class="panel">
+                <div class="segment map-mode-bar" id="map-modes">
+                    <button type="button" data-map-mode="list">My List</button>
+                    <button type="button" data-map-mode="all">All</button>
+                    <button type="button" data-map-mode="heat">Heatmap</button>
+                    <button type="button" data-map-mode="routes">Routes</button>
+                </div>
+
+                <div class="row gps-search-row">
+                    <input id="map-search" type="search" class="text-input" placeholder="🔍 Find a learned item…" autocomplete="off">
+                </div>
+                <div id="search-results" class="chips"></div>
+
+                <div class="map-container">
+                    <canvas id="store-map" width="1000" height="1000" aria-label="Learned grocery store map"></canvas>
+                    <div class="map-controls">
+                        <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+                        <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+                        <button type="button" id="reset-map" aria-label="Reset map">⌂</button>
+                    </div>
+                </div>
+
+                <div class="map-legend">
+                    <span>🔵 You</span>
+                    <span>🟢 Learned</span>
+                    <span>🟠 Selected</span>
+                    <span>⚪ New observation</span>
+                </div>
+
+                <div id="map-description" class="muted"></div>
+                <div id="selected-product"></div>
+                <div id="learning-stats" class="stats-grid"></div>
+
+                <details id="calibration-panel">
+                    <summary>⚙️ Store Calibration</summary>
+                    <p class="muted">
+                        Stand near each point, tap its button, and wait a few seconds while GPS samples are collected.
+                        You can finish calibration across multiple trips.
+                    </p>
+                    <div class="progress-track"><div id="calibration-progress"></div></div>
+                    <div id="calibration-count" class="muted"></div>
+                    <div class="orientation">BACK OF STORE</div>
+                    <div class="calibration-building">
+                        <div class="corner-row">
+                            <button type="button" class="cal-point" data-point="backLeft">Back Left</button>
+                            <button type="button" class="cal-point" data-point="backRight">Back Right</button>
+                        </div>
+                        <div class="calibration-center">
+                            <strong id="store-dimensions">Awaiting calibration</strong>
+                        </div>
+                        <div class="corner-row">
+                            <button type="button" class="cal-point" data-point="frontLeft">Front Left</button>
+                            <button type="button" class="cal-point" data-point="frontRight">Front Right</button>
+                        </div>
+                    </div>
+                    <div class="orientation">FRONT OF STORE</div>
+                    <div class="corner-row">
+                        <button type="button" class="cal-point" data-point="entrance">Entrance</button>
+                        <button type="button" class="cal-point" data-point="checkout">Checkout</button>
+                    </div>
+                    <div id="calibration-status" class="muted"></div>
+                    <div id="calibration-live" class="detail-box hidden">
+                        <strong id="calibration-live-title"></strong>
+                        <div class="progress-track"><div id="calibration-live-progress"></div></div>
+                        <div id="calibration-live-status" class="muted"></div>
+                        <button id="cancel-calibration" type="button" class="btn secondary full">Cancel</button>
+                    </div>
+                    <div id="calibration-detail"></div>
+                    <button type="button" class="btn secondary full" id="reset-calibration">Reset Store Calibration</button>
+                </details>
+
+                <details>
+                    <summary>🏪 Store Settings</summary>
+                    <label for="route-direction">Preferred shopping direction</label>
+                    <select id="route-direction" class="text-input">
+                        <option value="auto">Learn automatically</option>
+                        <option value="counterclockwise">Counterclockwise</option>
+                        <option value="clockwise">Clockwise</option>
+                    </select>
+                    <button type="button" id="rename-store" class="btn secondary full">Rename Store</button>
+                </details>
+            </div>
+
+            <div id="map-suggestions"></div>
+
+            <div class="mascots">
+                <canvas id="tortellini" width="90" height="90"></canvas>
+                <canvas id="ice-cream" width="90" height="90"></canvas>
+            </div>
+        </section>
+
+        <section id="history-view" class="hidden">
+            <div id="history-stats" class="stats-grid"></div>
+            <div id="history-content"></div>
+
+            <section class="panel">
+                <details>
+                    <summary>🧠 Learning Data &amp; Backups</summary>
+                    <div id="learning-data-summary" class="muted"></div>
+                    <button id="export-full-backup" type="button" class="btn primary full">💾 Export Full Backup (List + History + Learning)</button>
+                    <button id="export-learning" type="button" class="btn secondary full">Export Learning Data Only</button>
+                    <button id="upload-learning" type="button" class="btn secondary full hidden">Upload Local Learning Trips</button>
+                    <div id="learning-history"></div>
+                </details>
+            </section>
+
+            <button id="sign-out" type="button" class="btn secondary full hidden">Sign Out</button>
+        </section>
+    </main>
+
+    <dialog id="category-dialog">
+        <div class="dialog-header">
+            <strong>Move to category</strong>
+            <button type="button" class="icon-button" id="close-category-dialog" aria-label="Close">✕</button>
+        </div>
+        <div id="category-options"></div>
+    </dialog>
+
+    <div id="toast" class="toast" role="status"></div>
+
+    <script>
+        window.GROCERY_CONFIG = {
+            firebase: {
+                apiKey: "AIzaSyDk92r74eYsNT0EQAepTSZGUpxaJEDj-jk",
+                authDomain: "grocery-gang-c46f8.firebaseapp.com",
+                projectId: "grocery-gang-c46f8",
+                storageBucket: "grocery-gang-c46f8.firebasestorage.app",
+                messagingSenderId: "277765250748",
+                appId: "1:277765250748:web:05b56cc40c2885daacfab9",
+                measurementId: "G-3FW3XYS1P5"
+            },
+            collection: "grocery-data-v2",
+            document: "shared-list",
+            ntfyUrl: "https://ntfy.sh/grocery-gang-humba-wumba",
+            requireAuthentication: false,
+            firebaseLearningSync: false
+        };
+    </script>
+    <script src="grocery-learning.js"></script>
+</body>
+</html>
