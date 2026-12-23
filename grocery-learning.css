@@ -211,7 +211,8 @@ h3 { font-size: 15px; }
 
 #complete-trip-btn { margin-top: 0; margin-bottom: 16px; font-size: 16px; }
 
-.detected-section { color: var(--muted); font-size: 13px; margin-top: 7px; min-height: 18px; }
+.detected-section { color: var(--muted); font-size: 13px; margin-top: 10px; }
+.detected-section:empty { display: none; }
 .detected-section span {
     color: var(--primary);
     background: var(--primary-light);
