@@ -17,7 +17,10 @@
 <body>
     <header class="app-header">
         <h1>Grocery Gang</h1>
-        <button id="dark-mode-toggle" class="icon-button" type="button" aria-label="Toggle dark mode">🌓</button>
+        <div class="header-icons">
+            <button id="dark-mode-toggle" class="icon-button" type="button" aria-label="Toggle dark mode" title="Toggle dark mode">🌓</button>
+            <button id="admin-toggle" class="icon-button" type="button" aria-label="Admin settings" title="Admin &amp; Backups">⚙️</button>
+        </div>
         <nav class="view-toggle">
             <button type="button" class="view-btn active" data-view="list">List</button>
             <button type="button" class="view-btn" data-view="map">Map</button>
@@ -72,8 +75,10 @@
 
         <button id="complete-trip-btn" class="btn primary full hidden" type="button">✓ Complete Trip</button>
 
+        <!-- List View -->
         <section id="list-view"></section>
 
+        <!-- Map View -->
         <section id="map-view" class="hidden">
             <div class="panel">
                 <div class="segment map-mode-bar" id="map-modes">
@@ -166,22 +171,176 @@
             </div>
         </section>
 
+        <!-- History View -->
         <section id="history-view" class="hidden">
             <div id="history-stats" class="stats-grid"></div>
             <div id="history-content"></div>
 
             <section class="panel">
-                <details>
-                    <summary>🧠 Learning Data &amp; Backups</summary>
-                    <div id="learning-data-summary" class="muted"></div>
-                    <button id="export-full-backup" type="button" class="btn primary full">💾 Export Full Backup (List + History + Learning)</button>
-                    <button id="export-learning" type="button" class="btn secondary full">Export Learning Data Only</button>
-                    <button id="upload-learning" type="button" class="btn secondary full hidden">Upload Local Learning Trips</button>
-                    <div id="learning-history"></div>
-                </details>
+                <div class="row" style="justify-content: space-between;">
+                    <span class="muted" style="margin: 0;">Need backups, trip editing, or learning tools?</span>
+                    <button type="button" id="open-admin-from-history" class="small-button find">Open ⚙️ Admin</button>
+                </div>
             </section>
 
             <button id="sign-out" type="button" class="btn secondary full hidden">Sign Out</button>
+        </section>
+
+        <!-- Admin View (populated & managed by grocery-admin.js) -->
+        <section id="admin-view" class="hidden">
+            <div class="panel admin-banner">
+                <div class="row" style="justify-content: space-between;">
+                    <div>
+                        <h2 style="margin-bottom: 4px;">⚙️ Admin &amp; Data Safety</h2>
+                        <div class="muted" style="margin: 0;">Automatic snapshots protect your list and trip history before any major change.</div>
+                    </div>
+                    <button type="button" id="admin-back-btn" class="small-button">← Back</button>
+                </div>
+            </div>
+
+            <!-- 1. Restore Points, Backups & Sync Health -->
+            <section class="panel">
+                <details open id="admin-backups-details">
+                    <summary>🛡️ Restore Points, Backups &amp; Sync Health</summary>
+
+                    <div class="subtitle">Firestore Document Size (1 MiB Limit)</div>
+                    <div class="progress-track"><div id="admin-size-bar"></div></div>
+                    <div id="admin-size-text" class="muted">Calculating…</div>
+
+                    <div class="subtitle">Automatic Restore Points</div>
+                    <div id="admin-backup-mode" class="muted"></div>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-snapshot-now" class="btn primary">📸 Snapshot Now</button>
+                        <button type="button" id="admin-refresh-snapshots" class="btn secondary">↻ Refresh</button>
+                    </div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="admin-auto-download-toggle">
+                        <span>Also auto-download a <code>.json</code> file before Restore or Prune</span>
+                    </label>
+                    <div id="admin-snapshots-list" class="admin-list"></div>
+
+                    <div class="subtitle">Manual Export &amp; Import</div>
+                    <button type="button" id="export-full-backup" class="btn primary full">💾 Export Full Backup (List + History + Learning)</button>
+                    <button type="button" id="export-learning" class="btn secondary full">Export Learning Data Only</button>
+                    <button type="button" id="upload-learning" class="btn secondary full hidden">Upload Local Learning Trips</button>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-import-learning-btn" class="btn secondary">📥 Merge Learning Data</button>
+                        <button type="button" id="admin-restore-file-btn" class="btn danger">🔄 Restore Full Backup</button>
+                    </div>
+                    <input type="file" id="admin-import-learning-file" accept=".json,application/json" class="hidden">
+                    <input type="file" id="admin-restore-file" accept=".json,application/json" class="hidden">
+
+                    <div class="subtitle">Offline Sync Queue</div>
+                    <div id="admin-queue-status" class="muted"></div>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-force-sync" class="btn secondary">⚡ Force Sync</button>
+                        <button type="button" id="admin-clear-queue" class="btn danger">Clear Stuck Queue</button>
+                    </div>
+                </details>
+            </section>
+
+            <!-- 2. Store & Learning Model Management -->
+            <section class="panel">
+                <details id="admin-stores-details">
+                    <summary>🏪 Stores &amp; Learning Model</summary>
+
+                    <div class="subtitle">Manage Stores</div>
+                    <div id="admin-stores-list" class="admin-list"></div>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-add-store-btn" class="btn secondary">＋ Add Store</button>
+                        <button type="button" id="admin-jump-calibrate" class="btn secondary">📍 Calibrate Active Store</button>
+                    </div>
+
+                    <div class="subtitle">Product Alias / Merge Tool</div>
+                    <p class="muted">Merge duplicate names (e.g. <em>honeycrisp</em> → <em>apple</em>) so past and future samples combine permanently.</p>
+                    <div class="row">
+                        <input type="text" id="admin-alias-from" class="text-input" list="admin-product-datalist" placeholder="Merge from (alias)">
+                        <span class="muted" style="margin: 0;">→</span>
+                        <input type="text" id="admin-alias-to" class="text-input" list="admin-product-datalist" placeholder="Into (canonical)">
+                    </div>
+                    <datalist id="admin-product-datalist"></datalist>
+                    <button type="button" id="admin-add-alias-btn" class="btn primary full">🔗 Merge &amp; Save Alias</button>
+                    <div id="admin-aliases-list" class="admin-list"></div>
+
+                    <div class="subtitle">Bad GPS Sample Sweeper</div>
+                    <p class="muted">Products with GPS readings sorted by widest spread. Clear bad GPS without losing trip order.</p>
+                    <div id="admin-sweeper-list" class="admin-list"></div>
+
+                    <div class="subtitle">Learned Trips (<span id="admin-learning-count">0</span>)</div>
+                    <div id="learning-data-summary" class="muted"></div>
+                    <div id="learning-history" class="admin-list"></div>
+                </details>
+            </section>
+
+            <!-- 3. Categories, List & History Maintenance -->
+            <section class="panel">
+                <details id="admin-maintenance-details">
+                    <summary>🏷️ Categories, List &amp; Trip History Maintenance</summary>
+
+                    <div class="subtitle">Bulk List Actions</div>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-uncheck-all" class="btn secondary">Uncheck All</button>
+                        <button type="button" id="admin-clear-completed" class="btn danger">Clear Completed</button>
+                    </div>
+                    <button type="button" id="admin-reset-order" class="btn secondary full">Reset Category Drag Order</button>
+
+                    <div class="subtitle">Category Overrides (<span id="admin-overrides-count">0</span>)</div>
+                    <input type="search" id="admin-override-search" class="text-input" placeholder="Filter custom overrides…">
+                    <div id="admin-overrides-list" class="admin-list"></div>
+                    <button type="button" id="admin-reset-all-overrides" class="btn danger full">Reset All Category Overrides</button>
+
+                    <div class="subtitle">Trip History Editor &amp; Pruner</div>
+                    <div class="row admin-btn-row" style="margin-bottom: 10px;">
+                        <input type="search" id="admin-trip-search" class="text-input" placeholder="Search trips by date, store, or item…">
+                        <button type="button" id="admin-prune-trips" class="btn danger">✂️ Prune Old</button>
+                    </div>
+                    <div id="admin-trips-list" class="admin-list"></div>
+                </details>
+            </section>
+
+            <!-- 4. Notifications & Indoor GPS Diagnostics -->
+            <section class="panel">
+                <details id="admin-diagnostics-details">
+                    <summary>🔔 Notifications &amp; Indoor GPS Diagnostics</summary>
+
+                    <div class="subtitle">Push Notifications (ntfy)</div>
+                    <label class="toggle-row">
+                        <input type="checkbox" id="admin-mute-ntfy">
+                        <span>Mute push notifications from this device</span>
+                    </label>
+                    <button type="button" id="admin-test-ntfy" class="btn secondary full">📨 Send Test Notification</button>
+
+                    <div class="subtitle">Live GPS Telemetry</div>
+                    <p class="muted">Runs only while you tap Start Test, and shuts off automatically when you leave Admin.</p>
+                    <button type="button" id="admin-gps-test-toggle" class="btn secondary full">📡 Start Live GPS Test</button>
+                    <div id="admin-gps-readout" class="detail-box telemetry-box">Idle — tap Start Live GPS Test to inspect raw coordinates and indoor accuracy.</div>
+
+                    <div class="subtitle">Indoor GPS Tuning (Saved Locally)</div>
+                    <div class="tuning-grid">
+                        <label>
+                            <span>Max GPS Accuracy: <strong id="tune-maxAccuracy-val">65m</strong></span>
+                            <input type="range" id="tune-maxAccuracy" min="15" max="150" step="5">
+                        </label>
+                        <label>
+                            <span>Nearby Alert Radius: <strong id="tune-nearbyMeters-val">18m</strong></span>
+                            <input type="range" id="tune-nearbyMeters" min="5" max="50" step="1">
+                        </label>
+                        <label>
+                            <span>Max Reading Age: <strong id="tune-maxPositionAge-val">45s</strong></span>
+                            <input type="range" id="tune-maxPositionAge" min="10" max="120" step="5">
+                        </label>
+                        <label>
+                            <span>Calibration Max Accuracy: <strong id="tune-calibrationMaxAccuracy-val">50m</strong></span>
+                            <input type="range" id="tune-calibrationMaxAccuracy" min="15" max="100" step="5">
+                        </label>
+                        <label>
+                            <span>Calibration Timeout: <strong id="tune-calibrationMaxDuration-val">15s</strong></span>
+                            <input type="range" id="tune-calibrationMaxDuration" min="5" max="30" step="1">
+                        </label>
+                    </div>
+                    <button type="button" id="admin-reset-tuning" class="btn secondary full">Reset GPS Tuning to Defaults</button>
+                </details>
+            </section>
         </section>
     </main>
 
@@ -214,5 +373,6 @@
         };
     </script>
     <script src="grocery-learning.js"></script>
+    <script src="grocery-admin.js"></script>
 </body>
 </html>
