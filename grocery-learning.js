@@ -485,6 +485,7 @@
 
     let syncBusy = false;
     let firebaseReady = false;
+    let firestoreConfigured = false;
     let db = null;
     let syncDoc = null;
     let learningCollection = null;
@@ -545,15 +546,30 @@
         firebaseReady = false;
     }
 
+    function withTimeout(promise, ms) {
+        return Promise.race([
+            promise,
+            new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))
+        ]);
+    }
+
     function connectFirebase() {
         disconnectFirebase();
         db = firebase.firestore();
 
-        db.enablePersistence({ synchronizeTabs: true }).catch(err => {
-            if (err.code !== 'failed-precondition' && err.code !== 'unimplemented') {
-                console.warn('Firestore offline persistence:', err);
+        if (!firestoreConfigured) {
+            firestoreConfigured = true;
+            try {
+                db.settings({ experimentalAutoDetectLongPolling: true });
+            } catch (err) {
+                console.warn('Firestore settings:', err);
             }
-        });
+            db.enablePersistence({ synchronizeTabs: true }).catch(err => {
+                if (err.code !== 'failed-precondition' && err.code !== 'unimplemented') {
+                    console.warn('Firestore offline persistence:', err);
+                }
+            });
+        }
 
         syncDoc = db.collection(CONFIG.collection).doc(CONFIG.document);
         learningCollection = syncDoc.collection('learningTrips');
@@ -564,6 +580,7 @@
         report('Syncing with Firebase…');
 
         unsubscribeList = syncDoc.onSnapshot(
+            { includeMetadataChanges: true },
             snapshot => {
                 if (snapshot.exists) {
                     confirmedState = normalizeState(snapshot.data());
@@ -664,7 +681,7 @@
         while (pendingOps.length) {
             const op = pendingOps[0];
             try {
-                const updated = await db.runTransaction(async tx => {
+                const updated = await withTimeout(db.runTransaction(async tx => {
                     const snap = await tx.get(syncDoc);
                     const serverRaw = snap.exists ? snap.data() : {};
                     const next = applyOp(serverRaw, op);
@@ -682,7 +699,7 @@
                     // Preserve any unknown fields from serverRaw
                     tx.set(syncDoc, { ...serverRaw, ...next });
                     return next;
-                });
+                }), 12000);
 
                 confirmedState = updated;
                 pendingOps.shift();
@@ -709,9 +726,35 @@
         return true;
     }
 
-    $('retry-sync-btn').onclick = () => {
+    $('retry-sync-btn').onclick = async () => {
+        if (!firebaseReady || !syncDoc) {
+            report('Firebase not initialized — working locally.', true, false);
+            return;
+        }
         report('Retrying sync…');
-        flushPendingOps();
+        try {
+            if (pendingOps.length) {
+                const ok = await flushPendingOps();
+                if (!ok && pendingOps.length) {
+                    report(`Still offline (${pendingOps.length} change(s) queued locally)`, true, true);
+                }
+                return;
+            }
+            const snap = await withTimeout(syncDoc.get({ source: 'server' }), 10000);
+            if (snap.exists) {
+                confirmedState = normalizeState(snap.data());
+                state = computeState();
+                saveState();
+                renderAll();
+            }
+            report('');
+        } catch (err) {
+            console.warn('Retry sync failed:', err);
+            const msg = err?.message === 'timeout'
+                ? 'Sync timed out — network or firewall may be blocking Firebase'
+                : 'Still offline — using cached list';
+            report(msg, true, true);
+        }
     };
 
     window.addEventListener('online', () => {
