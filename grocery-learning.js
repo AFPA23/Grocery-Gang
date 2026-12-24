@@ -10,7 +10,7 @@
     const CONFIG = window.GROCERY_CONFIG;
 
     const DEFAULT_SETTINGS = {
-        maxAccuracy: 65,
+        maxAccuracy: 50,
         maxPositionAge: 45000,
         nearbyMeters: 18,
         maxSessionHours: 3,
@@ -454,8 +454,55 @@
 
     let state = computeState();
 
+    function makeManualCalibrationPoint(lat, lng, source = 'manual') {
+        const now = Date.now();
+        return {
+            lat,
+            lng,
+            accuracy: 3,
+            spread: 0,
+            source,
+            history: [{
+                id: `${source}-${now}-${Math.random().toString(36).slice(2, 6)}`,
+                lat,
+                lng,
+                accuracy: 3,
+                spread: 0,
+                sampleCount: 5,
+                recordedAt: now
+            }],
+            updatedAt: now
+        };
+    }
+
     let stores = read(PREFIX + 'stores', [defaultStore()]);
     if (!Array.isArray(stores) || !stores.length) stores = [defaultStore()];
+
+    function applyHardcodedCalibrations() {
+        const presets = CONFIG.storeCalibrations;
+        if (!presets || typeof presets !== 'object') return;
+        let changed = false;
+
+        stores = stores.map(store => {
+            const preset = presets[store.id];
+            if (!preset || typeof preset !== 'object') return store;
+            const version = String(preset.version || '1');
+            if (store.appliedCalibrationVersion === version) return store;
+
+            const nextCal = { ...(store.calibration || {}) };
+            for (const key of ['frontLeft', 'frontRight', 'backLeft', 'backRight', 'entrance', 'checkout']) {
+                const pt = preset[key];
+                if (pt && Number.isFinite(Number(pt.lat)) && Number.isFinite(Number(pt.lng))) {
+                    nextCal[key] = makeManualCalibrationPoint(Number(pt.lat), Number(pt.lng), 'preset');
+                }
+            }
+            changed = true;
+            return { ...store, calibration: nextCal, appliedCalibrationVersion: version };
+        });
+
+        if (changed) save(PREFIX + 'stores', stores);
+    }
+    applyHardcodedCalibrations();
 
     let storeId = read(PREFIX + 'selectedStore', stores[0].id);
     let learnedTrips = read(PREFIX + 'learningTrips', []);
@@ -1274,8 +1321,7 @@
         return Math.pow(0.5, ageDays / SETTINGS.locationHalfLifeDays);
     }
 
-    function getStoreGeometry() {
-        const cal = currentStore().calibration || {};
+    function computeStoreGeometry(cal = {}) {
         const { frontLeft: fl, frontRight: fr, backLeft: bl, backRight: br } = cal;
         if (!fl || !fr || !bl || !br) return null;
 
@@ -1318,7 +1364,11 @@
             return Math.hypot(Math.max(0, Math.abs(p.x) - width / 2), Math.max(0, Math.abs(p.y) - depth / 2));
         }
 
-        return { center, width, depth, valid, local, outsideDistance };
+        return { center, width, depth, valid, det, shapeError, front, back, left, right, local, outsideDistance };
+    }
+
+    function getStoreGeometry() {
+        return computeStoreGeometry(currentStore().calibration || {});
     }
 
     function boundaryWeight(pos) {
@@ -2618,6 +2668,11 @@
             save(PREFIX + 'tuning', {});
             rebuildLearning();
         },
+
+        POINTS,
+        makeManualCalibrationPoint,
+        computeStoreGeometry,
+        resetMap,
 
         getModel: () => model,
         getGeometry: () => geometry,
