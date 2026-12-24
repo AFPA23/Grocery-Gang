@@ -251,6 +251,41 @@
                         <button type="button" id="admin-jump-calibrate" class="btn secondary">📍 Calibrate Active Store</button>
                     </div>
 
+                    <div class="subtitle">Manual Coordinates — <span id="admin-cal-store-name">Active Store</span></div>
+                    <p class="muted">Paste Google Maps <code>lat, lng</code> (with or without parentheses) to pin or tweak store corners without editing code. Leave blank to clear a point.</p>
+                    <div class="coord-grid">
+                        <label class="coord-field">
+                            <span>Back Left</span>
+                            <input type="text" id="admin-coord-backLeft" class="text-input coord-input" placeholder="41.6953840, -71.2662452" autocomplete="off">
+                        </label>
+                        <label class="coord-field">
+                            <span>Back Right</span>
+                            <input type="text" id="admin-coord-backRight" class="text-input coord-input" placeholder="41.6961037, -71.2664092" autocomplete="off">
+                        </label>
+                        <label class="coord-field">
+                            <span>Front Left</span>
+                            <input type="text" id="admin-coord-frontLeft" class="text-input coord-input" placeholder="41.6954323, -71.2658332" autocomplete="off">
+                        </label>
+                        <label class="coord-field">
+                            <span>Front Right</span>
+                            <input type="text" id="admin-coord-frontRight" class="text-input coord-input" placeholder="41.6962722, -71.2660032" autocomplete="off">
+                        </label>
+                        <label class="coord-field">
+                            <span>Entrance</span>
+                            <input type="text" id="admin-coord-entrance" class="text-input coord-input" placeholder="41.6956982, -71.2658111" autocomplete="off">
+                        </label>
+                        <label class="coord-field">
+                            <span>Checkout</span>
+                            <input type="text" id="admin-coord-checkout" class="text-input coord-input" placeholder="Optional (lat, lng)" autocomplete="off">
+                        </label>
+                    </div>
+                    <div id="admin-coord-preview" class="muted"></div>
+                    <div class="row admin-btn-row">
+                        <button type="button" id="admin-save-coords" class="btn primary">💾 Save Coordinates</button>
+                        <button type="button" id="admin-load-preset-coords" class="btn secondary hidden">↺ Load Hardcoded</button>
+                    </div>
+                    <button type="button" id="admin-copy-coords-config" class="btn secondary full">📋 Copy Hardcode Snippet</button>
+
                     <div class="subtitle">Product Alias / Merge Tool</div>
                     <p class="muted">Merge duplicate names (e.g. <em>honeycrisp</em> → <em>apple</em>) so past and future samples combine permanently.</p>
                     <div class="row">
@@ -369,7 +404,17 @@
             document: "shared-list",
             ntfyUrl: "https://ntfy.sh/grocery-gang-humba-wumba",
             requireAuthentication: false,
-            firebaseLearningSync: false
+            firebaseLearningSync: false,
+            storeCalibrations: {
+                "stop-and-shop": {
+                    version: "2026-12-24",
+                    frontLeft:  { lat: 41.6954323, lng: -71.2658332 },
+                    frontRight: { lat: 41.6962722, lng: -71.2660032 },
+                    backLeft:   { lat: 41.6953840, lng: -71.2662452 },
+                    backRight:  { lat: 41.6961037, lng: -71.2664092 },
+                    entrance:   { lat: 41.6956982, lng: -71.2658111 }
+                }
+            }
         };
     </script>
     <script src="grocery-learning.js"></script>
