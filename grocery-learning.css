@@ -1,6 +1,6 @@
-/* ===========================================================
-   GROCERY GANG 2.0 + ADMIN SUITE
-   =========================================================== */
+/* ================================
+GROCERY GANG 2.0 + ADMIN SUITE
+================================ */
 
 :root {
     color-scheme: light;
@@ -710,6 +710,30 @@ details label { display: block; font-size: 14px; margin-bottom: 7px; }
     accent-color: var(--primary-btn);
 }
 
+.coord-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 10px 0 6px;
+}
+
+.coord-field {
+    display: flex !important;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0 !important;
+    font-size: 12px !important;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.coord-input {
+    margin-bottom: 0 !important;
+    padding: 9px 10px !important;
+    font-size: 13px !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
 /* Dialog & Toast */
 dialog {
     background: var(--surface);
@@ -775,6 +799,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.48); }
     .segment button { font-size: 12px; }
     .map-controls button { width: 37px; height: 37px; }
     .admin-row { flex-direction: column; align-items: stretch; }
+    .coord-grid { grid-template-columns: 1fr; }
     .admin-row-actions { justify-content: flex-start; }
 }
 
