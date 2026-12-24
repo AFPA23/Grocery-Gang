@@ -574,6 +574,197 @@
         }
     };
 
+    const COORD_KEYS = ['backLeft', 'backRight', 'frontLeft', 'frontRight', 'entrance', 'checkout'];
+    let lastCoordStoreId = null;
+
+    function parseCoordInput(raw) {
+        const text = String(raw || '').trim();
+        if (!text) return { empty: true };
+        const cleaned = text.replace(/[()]/g, '').replace(/(lat|lng|lon)\s*[:=]/gi, ' ').trim();
+        const parts = cleaned.split(/[\s,]+/).filter(Boolean);
+        if (parts.length !== 2) return { error: 'Enter two numbers as: lat, lng' };
+        const lat = Number(parts[0]);
+        const lng = Number(parts[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return { error: 'Invalid number format' };
+        if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return { error: 'Lat must be ±90, Lng ±180' };
+        return { lat, lng };
+    }
+
+    function readCoordForm() {
+        const parsed = {};
+        const errors = [];
+        for (const key of COORD_KEYS) {
+            const input = $('admin-coord-' + key);
+            if (!input) continue;
+            const res = parseCoordInput(input.value);
+            if (res.error) errors.push(`${API.POINTS[key]}: ${res.error}`);
+            else if (!res.empty) parsed[key] = res;
+        }
+        return { parsed, errors };
+    }
+
+    function updateCoordPreview() {
+        const previewEl = $('admin-coord-preview');
+        if (!previewEl) return;
+        const { parsed, errors } = readCoordForm();
+
+        if (errors.length) {
+            previewEl.textContent = '⚠ ' + errors[0];
+            previewEl.className = 'muted error';
+            return;
+        }
+
+        const cornerCount = ['frontLeft', 'frontRight', 'backLeft', 'backRight'].filter(k => parsed[k]).length;
+        if (cornerCount < 4) {
+            previewEl.textContent = `${cornerCount} of 4 corners entered. Enter all 4 corners to preview store dimensions.`;
+            previewEl.className = 'muted';
+            return;
+        }
+
+        const geom = API.computeStoreGeometry(parsed);
+        if (!geom) {
+            previewEl.textContent = 'Unable to calculate store geometry.';
+            previewEl.className = 'muted error';
+            return;
+        }
+
+        const dims = `${Math.round(geom.width)}m × ${Math.round(geom.depth)}m (front ${Math.round(geom.front)}m, back ${Math.round(geom.back)}m)`;
+        if (geom.valid) {
+            previewEl.textContent = `✓ Valid store box: ${dims}`;
+            previewEl.className = 'muted good';
+        } else if (geom.det <= 0) {
+            previewEl.textContent = `⚠ Orientation flipped (${dims}) — Left and Right corners look swapped.`;
+            previewEl.className = 'muted error';
+        } else if (geom.width < 12 || geom.depth < 12) {
+            previewEl.textContent = `⚠ Box looks too small (${dims}) — verify coordinates.`;
+            previewEl.className = 'muted error';
+        } else {
+            previewEl.textContent = `⚠ Corner shape looks skewed (${dims}) — double-check opposite walls.`;
+            previewEl.className = 'muted error';
+        }
+    }
+
+    function renderManualCoordinates(force = false) {
+        const store = API.currentStore();
+        const nameEl = $('admin-cal-store-name');
+        if (nameEl) nameEl.textContent = store.name;
+
+        const hasPreset = Boolean(CONFIG.storeCalibrations?.[store.id]);
+        const presetBtn = $('admin-load-preset-coords');
+        if (presetBtn) presetBtn.classList.toggle('hidden', !hasPreset);
+
+        const typingInCoords = document.activeElement?.classList?.contains('coord-input');
+        if (!force && typingInCoords && lastCoordStoreId === store.id) return;
+
+        lastCoordStoreId = store.id;
+        const cal = store.calibration || {};
+        for (const key of COORD_KEYS) {
+            const input = $('admin-coord-' + key);
+            if (!input) continue;
+            const pt = cal[key];
+            input.value = (pt && Number.isFinite(pt.lat) && Number.isFinite(pt.lng))
+                ? `${pt.lat.toFixed(7)}, ${pt.lng.toFixed(7)}`
+                : '';
+        }
+        updateCoordPreview();
+    }
+
+    for (const key of COORD_KEYS) {
+        const input = $('admin-coord-' + key);
+        if (input) input.oninput = updateCoordPreview;
+    }
+
+    $('admin-save-coords').onclick = async () => {
+        const { parsed, errors } = readCoordForm();
+        if (errors.length) {
+            toast(errors[0]);
+            return;
+        }
+
+        const geom = API.computeStoreGeometry(parsed);
+        if (geom && !geom.valid) {
+            if (!confirm('Warning: these four corners fail the store geometry check (flipped or skewed). Save anyway?')) return;
+        }
+
+        const store = API.currentStore();
+        await API.updateStore(s => {
+            const nextCal = {};
+            for (const key of COORD_KEYS) {
+                if (parsed[key]) {
+                    nextCal[key] = API.makeManualCalibrationPoint(parsed[key].lat, parsed[key].lng, 'manual');
+                }
+            }
+            const version = CONFIG.storeCalibrations?.[s.id]?.version;
+            return {
+                ...s,
+                calibration: nextCal,
+                ...(version ? { appliedCalibrationVersion: String(version) } : {})
+            };
+        }, store.id);
+
+        API.resetMap();
+        renderManualCoordinates(true);
+        toast(geom?.valid
+            ? `Saved ${store.name} (${Math.round(geom.width)}m × ${Math.round(geom.depth)}m)!`
+            : `Saved coordinates for ${store.name}.`);
+    };
+
+    $('admin-load-preset-coords').onclick = async () => {
+        const store = API.currentStore();
+        const preset = CONFIG.storeCalibrations?.[store.id];
+        if (!preset) return;
+        if (!confirm(`Reset "${store.name}" coordinates to the hardcoded preset from index.html?`)) return;
+
+        await API.updateStore(s => {
+            const nextCal = {};
+            for (const key of COORD_KEYS) {
+                const pt = preset[key];
+                if (pt && Number.isFinite(Number(pt.lat)) && Number.isFinite(Number(pt.lng))) {
+                    nextCal[key] = API.makeManualCalibrationPoint(Number(pt.lat), Number(pt.lng), 'preset');
+                }
+            }
+            return {
+                ...s,
+                calibration: nextCal,
+                appliedCalibrationVersion: String(preset.version || '1')
+            };
+        }, store.id);
+
+        API.resetMap();
+        renderManualCoordinates(true);
+        toast(`Loaded hardcoded coordinates for ${store.name}.`);
+    };
+
+    $('admin-copy-coords-config').onclick = async () => {
+        const { parsed, errors } = readCoordForm();
+        if (errors.length) {
+            toast(errors[0]);
+            return;
+        }
+        const store = API.currentStore();
+        const lines = [
+            `"${store.id}": {`,
+            `    version: "${new Date().toISOString().slice(0, 10)}",`
+        ];
+        const ordered = ['frontLeft', 'frontRight', 'backLeft', 'backRight', 'entrance', 'checkout'].filter(k => parsed[k]);
+        ordered.forEach((key, idx) => {
+            const comma = idx < ordered.length - 1 ? ',' : '';
+            lines.push(`    ${key}: { lat: ${parsed[key].lat}, lng: ${parsed[key].lng} }${comma}`);
+        });
+        lines.push('}');
+        const snippet = lines.join('
+');
+
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(snippet);
+                toast('Copied storeCalibrations snippet!');
+                return;
+            }
+        } catch {}
+        prompt('Copy this into storeCalibrations in index.html:', snippet);
+    };
+
     function renderAliasesManager() {
         const datalist = $('admin-product-datalist');
         datalist.replaceChildren();
@@ -1052,6 +1243,7 @@
         renderDocSizeMeter();
         renderSyncQueue();
         renderStoresManager();
+        renderManualCoordinates(false);
         renderAliasesManager();
         renderBadSampleSweeper();
         renderLearningTripsAdmin();
@@ -1063,6 +1255,7 @@
     API.onAdminEvent(event => {
         if (event === 'enterAdmin') {
             renderAdmin();
+            renderManualCoordinates(true);
             refreshSnapshotsList(false);
         } else if (event === 'leaveAdmin') {
             stopGpsTest();
